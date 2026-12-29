@@ -1,18 +1,75 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAppStore } from '../stores/appStore';
-import { useGlobalShortcuts } from '../hooks/useKeyboardShortcuts';
+import {
+  useGlobalShortcuts,
+  useKeyboardShortcuts,
+  MOD_KEY,
+  ALT_KEY,
+} from '../hooks/useKeyboardShortcuts';
 import { formatDateLong } from '@agre/shared/utils/date';
+
+const HELP_SHORTCUTS: Array<[string, string]> = [
+  ['F1', 'Help & Shortcuts'],
+  ['F2', 'Change Date'],
+  ['F3 / ' + ALT_KEY + '+K / ' + MOD_KEY + '+K', 'Select / Switch Company'],
+  ['F4 / ' + ALT_KEY + '+O', 'Order Entry'],
+  ['F5', 'Payment Voucher'],
+  ['F6', 'Receipt Voucher'],
+  ['F7', 'Journal / Expense Voucher'],
+  ['F8', 'Sales Voucher'],
+  ['F9', 'Purchase Voucher'],
+  ['F12', 'Configure / Settings'],
+  [MOD_KEY + '+A / ' + MOD_KEY + '+S', 'Accept / Save Current Form or Voucher'],
+  [MOD_KEY + '+P / ' + ALT_KEY + '+P', 'Print Voucher / Page'],
+  [ALT_KEY + '+G / ' + MOD_KEY + '+G', 'Focus Global Search / Go To'],
+  [ALT_KEY + '+C / ' + MOD_KEY + '+N', 'Create New Master Record (in lists)'],
+  [ALT_KEY + '+D / Delete', 'Delete Selected Record (in lists)'],
+  [ALT_KEY + '+I', 'Import Data'],
+  [ALT_KEY + '+E', 'Export Data'],
+  [ALT_KEY + '+Y / ' + ALT_KEY + '+Z', 'Data / Exchange & Sync'],
+  ['D', 'Day Book (outside text fields)'],
+  ['Q', 'Quit / Back (outside text fields)'],
+  ['Esc', 'Close Modal / Back / Gateway'],
+];
 
 export default function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const company = useAppStore((s) => s.company);
   const currentDate = useAppStore((s) => s.currentDate);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [showHelp, setShowHelp] = useState(false);
 
-  useGlobalShortcuts();
+  const handleChangeDate = useCallback(() => {
+    const newDate = prompt('Enter Date (YYYY-MM-DD):', currentDate);
+    if (newDate) useAppStore.getState().setCurrentDate(newDate);
+  }, [currentDate]);
+
+  const handleToggleHelp = useCallback(() => {
+    setShowHelp((prev) => !prev);
+  }, []);
+
+  const handleFocusSearch = useCallback(() => {
+    searchInputRef.current?.focus();
+    searchInputRef.current?.select();
+  }, []);
+
+  useGlobalShortcuts({
+    onChangeDate: handleChangeDate,
+    onToggleHelp: handleToggleHelp,
+    onFocusSearch: handleFocusSearch,
+  });
+
+  // Allow Esc to close the Help modal above page-level handlers
+  useKeyboardShortcuts(
+    showHelp
+      ? [{ key: 'Escape', action: () => setShowHelp(false), description: 'Close Help' }]
+      : [],
+    100
+  );
 
   useEffect(() => {
     if (!company) {
@@ -69,11 +126,19 @@ export default function AppLayout() {
         {/* Global Search / Go To */}
         <div className="tp-search-container">
           <input
+            ref={searchInputRef}
             type="text"
             className="tp-search-input"
-            placeholder="Find details entered in masters and transactions. (Alt+G)"
+            placeholder={`Find details entered in masters and transactions. (${ALT_KEY}+G)`}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation();
+                setSearchQuery('');
+                searchInputRef.current?.blur();
+              }
+            }}
           />
         </div>
 
@@ -81,16 +146,16 @@ export default function AppLayout() {
           <div className="tp-top-btn goto" onClick={() => navigate('/')}>
             <span style={{ textDecoration: 'underline', fontWeight: 'bold' }}>G</span>: Go To
           </div>
-          <div className="tp-top-btn" onClick={() => navigate('/utilities/import')}>
-            <span style={{ textDecoration: 'underline', fontWeight: 'bold' }}>O</span>: Import
+          <div className="tp-top-btn" onClick={() => navigate('/utilities/import')} title={`Import Data (${ALT_KEY}+I)`}>
+            <span style={{ textDecoration: 'underline', fontWeight: 'bold' }}>I</span>: Import
           </div>
-          <div className="tp-top-btn" onClick={() => navigate('/utilities/export')}>
+          <div className="tp-top-btn" onClick={() => navigate('/utilities/export')} title={`Export Data (${ALT_KEY}+E)`}>
             <span style={{ textDecoration: 'underline', fontWeight: 'bold' }}>E</span>: Export
           </div>
-          <div className="tp-top-btn" onClick={() => window.print()}>
+          <div className="tp-top-btn" onClick={() => window.print()} title={`Print (${MOD_KEY}+P)`}>
             <span style={{ textDecoration: 'underline', fontWeight: 'bold' }}>P</span>: Print
           </div>
-          <div className="tp-top-btn" onClick={() => alert('Agre Billing Help & Shortcuts: F5=Payment, F6=Receipt, F8=Sales, F9=Purchase, Ctrl+S=Save, Esc=Quit')}>
+          <div className="tp-top-btn" onClick={() => setShowHelp(true)} title="Help & Shortcuts (F1)">
             <span style={{ textDecoration: 'underline', fontWeight: 'bold' }}>F1</span>: Help
           </div>
         </div>
@@ -101,8 +166,16 @@ export default function AppLayout() {
         <div className="tp-subribbon-title">
           <span>{getScreenTitle()}</span>
         </div>
-        <div className="tp-subribbon-company">
-          {company?.name || 'Agre Machinery And Hardware Stores'}
+        <div 
+          className="tp-subribbon-company"
+          onClick={() => navigate('/select-company')}
+          style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+          title={`Click to Switch Company (F3 / ${ALT_KEY}+K / ${MOD_KEY}+K)`}
+        >
+          <span>{company?.name || 'Select Company'}</span>
+          <span style={{ fontSize: 10, background: 'rgba(12, 60, 120, 0.15)', padding: '1px 6px', borderRadius: 3, fontWeight: 'bold', color: '#0c3c78' }}>
+            Switch ⇄
+          </span>
         </div>
         <div className="tp-subribbon-date">
           {formatDateLong(currentDate)}
@@ -118,16 +191,16 @@ export default function AppLayout() {
 
         {/* Right F-Key Panel */}
         <aside className="tp-fbar">
-          <div className="tp-fbar-btn" onClick={() => {
-            const newDate = prompt('Enter Date (YYYY-MM-DD):', currentDate);
-            if (newDate) useAppStore.getState().setCurrentDate(newDate);
-          }}>
+          <div className="tp-fbar-btn" onClick={handleChangeDate}>
             <span>F2: Date</span>
           </div>
           <div className="tp-fbar-btn" onClick={() => navigate('/select-company')}>
             <span>F3: Company</span>
           </div>
           <div className="tp-fbar-divider" />
+          <div className={`tp-fbar-btn ${location.pathname.includes('/order') ? 'active' : ''}`} onClick={() => navigate('/transactions/order')}>
+            <span>F4: Order</span>
+          </div>
           <div className={`tp-fbar-btn ${location.pathname.includes('/payment') ? 'active' : ''}`} onClick={() => navigate('/transactions/payment')}>
             <span>F5: Payment</span>
           </div>
@@ -139,9 +212,6 @@ export default function AppLayout() {
           </div>
           <div className={`tp-fbar-btn ${location.pathname.includes('/sale') ? 'active' : ''}`} onClick={() => navigate('/transactions/sale')}>
             <span>F8: Sales</span>
-          </div>
-          <div className={`tp-fbar-btn ${location.pathname.includes('/order') ? 'active' : ''}`} onClick={() => navigate('/transactions/order')}>
-            <span>O: Order</span>
           </div>
           <div className={`tp-fbar-btn ${location.pathname.includes('/purchase') ? 'active' : ''}`} onClick={() => navigate('/transactions/purchase')}>
             <span>F9: Purchase</span>
@@ -181,16 +251,16 @@ export default function AppLayout() {
           const saveBtn = document.querySelector('button[data-save="true"]') as HTMLButtonElement;
           saveBtn?.click();
         }}>
-          <kbd>Ctrl+A</kbd>: Accept (Save)
+          <kbd>{MOD_KEY}+A</kbd>: Accept (Save)
         </button>
         <button className="tp-bottom-btn" onClick={() => window.print()}>
-          <kbd>Ctrl+P</kbd>: Print
+          <kbd>{MOD_KEY}+P</kbd>: Print
         </button>
         <button className="tp-bottom-btn" onClick={() => navigate('/transactions/sale')}>
           <kbd>F8</kbd>: Sales
         </button>
         <button className="tp-bottom-btn" onClick={() => navigate('/transactions/order')}>
-          <kbd>Alt+O</kbd>: Orders
+          <kbd>{ALT_KEY}+O</kbd>: Orders
         </button>
         <button className="tp-bottom-btn" onClick={() => navigate('/reports/daybook')}>
           <kbd>D</kbd>: Day Book
@@ -200,6 +270,35 @@ export default function AppLayout() {
           <kbd>F12</kbd>: Configure
         </button>
       </footer>
+
+      {/* Help & Keyboard Shortcuts Modal (F1) */}
+      {showHelp && (
+        <div className="tp-modal-overlay" onClick={() => setShowHelp(false)}>
+          <div className="tp-modal-box" style={{ width: 520, maxWidth: '92vw' }} onClick={(e) => e.stopPropagation()}>
+            <div className="tp-modal-title">
+              <span>Agre Billing — Keyboard Shortcuts ({MOD_KEY === 'Cmd' ? 'macOS' : 'Windows'})</span>
+              <span style={{ cursor: 'pointer' }} onClick={() => setShowHelp(false)}>✕</span>
+            </div>
+            <div className="tp-modal-body" style={{ maxHeight: '65vh', overflowY: 'auto' }}>
+              {HELP_SHORTCUTS.map(([keys, desc]) => (
+                <div key={keys} className="tp-modal-row" style={{ padding: '4px 0', borderBottom: '1px solid #eef2f6' }}>
+                  <div className="tp-modal-row-label" style={{ width: 190 }}>
+                    <kbd style={{ background: '#e8f4fc', border: '1px solid #94bde0', borderRadius: 2, padding: '1px 5px', fontFamily: 'var(--font-mono)', fontSize: 11, fontWeight: 700, color: '#0c3c78' }}>
+                      {keys}
+                    </kbd>
+                  </div>
+                  <div className="tp-modal-row-val" style={{ fontSize: 11.5 }}>{desc}</div>
+                </div>
+              ))}
+            </div>
+            <div className="tp-modal-footer">
+              <button className="tp-btn primary" onClick={() => setShowHelp(false)}>
+                Close (Esc)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

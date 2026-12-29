@@ -1,7 +1,7 @@
 import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Printer, X, Plus } from 'lucide-react';
-import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
+import { useKeyboardShortcuts, MOD_KEY } from '../../hooks/useKeyboardShortcuts';
 import { calculateBillTotals } from '@agre/shared/calculations/billing';
 import { formatCurrency } from '@agre/shared/utils/currency';
 import { formatDateLong } from '@agre/shared/utils/date';
@@ -345,8 +345,8 @@ export default function PurchaseVoucherPage() {
       {/* Bottom Action Ribbon */}
       <div className="tp-bottom-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 12px' }}>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button className="tp-btn primary" onClick={handleSave} disabled={validItems.length === 0}>
-            Save Purchase (Ctrl+A)
+          <button data-save="true" className="tp-btn primary" onClick={handleSave} disabled={validItems.length === 0}>
+            Save Purchase ({MOD_KEY}+A)
           </button>
           <button className="tp-btn" onClick={() => window.print()}>
             <Printer size={12} style={{ marginRight: 4 }} /> Print Voucher

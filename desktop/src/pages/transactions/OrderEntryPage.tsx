@@ -1,6 +1,6 @@
 import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
+import { useKeyboardShortcuts, MOD_KEY } from '../../hooks/useKeyboardShortcuts';
 import { calculateBillTotals } from '@agre/shared/calculations/billing';
 import { formatCurrency } from '@agre/shared/utils/currency';
 import { formatDateLong } from '@agre/shared/utils/date';
@@ -129,6 +129,7 @@ export default function OrderEntryPage() {
 
   useKeyboardShortcuts([
     { key: 's', ctrl: true, action: handleSave, description: 'Send to Queue' },
+    { key: 'a', ctrl: true, action: handleSave, description: 'Accept Order' },
     { key: 'Escape', action: () => navigate('/'), description: 'Back' },
   ]);
 
@@ -237,11 +238,12 @@ export default function OrderEntryPage() {
       <div className="tp-voucher-bottom">
         <div className="tp-narration-box" style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
           <button
+            data-save="true"
             className="tp-btn primary"
             onClick={handleSave}
             style={{ padding: '12px 24px', background: '#e65100', borderColor: '#e65100' }}
           >
-            Send Order to Queue (Ctrl+S)
+            Send Order to Queue ({MOD_KEY}+S)
           </button>
           <button className="tp-btn" onClick={addItem}>
             + Add Line

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
+import { useKeyboardShortcuts, MOD_KEY } from '../../hooks/useKeyboardShortcuts';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 
 const DEFAULT_CATEGORIES = ['Grocery', 'Dairy Products', 'Beverages', 'Packaged Food', 'Personal Care', 'Primary / General'];
@@ -322,8 +322,8 @@ export default function ProductFormPage() {
             <button className="tp-btn" onClick={() => navigate('/masters/products')}>
               Quit (Esc)
             </button>
-            <button className="tp-btn primary" onClick={handleSave} disabled={saving}>
-              {saving ? 'Saving...' : isEditing ? 'Update (Ctrl+A)' : 'Accept (Ctrl+A)'}
+            <button data-save="true" className="tp-btn primary" onClick={handleSave} disabled={saving}>
+              {saving ? 'Saving...' : isEditing ? `Update (${MOD_KEY}+A)` : `Accept (${MOD_KEY}+A)`}
             </button>
           </div>
         </div>

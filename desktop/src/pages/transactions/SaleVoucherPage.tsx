@@ -1,6 +1,6 @@
 import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
+import { useKeyboardShortcuts, MOD_KEY } from '../../hooks/useKeyboardShortcuts';
 import { calculateBillTotals } from '@agre/shared/calculations/billing';
 import { formatCurrency } from '@agre/shared/utils/currency';
 import { formatDateLong } from '@agre/shared/utils/date';
@@ -148,6 +148,7 @@ export default function SaleVoucherPage() {
     { key: 's', ctrl: true, action: handleSave, description: 'Save' },
     { key: 'a', ctrl: true, action: handleSave, description: 'Accept' },
     { key: 'p', ctrl: true, action: () => setShowPrintModal(true), description: 'Print' },
+    { key: 'p', alt: true, action: () => setShowPrintModal(true), description: 'Print' },
     { key: 'Escape', action: () => (showPreview ? setShowPreview(false) : showPrintModal ? setShowPrintModal(false) : navigate('/')), description: 'Back' },
   ]);
 
@@ -321,10 +322,10 @@ export default function SaleVoucherPage() {
               onClick={handleSave}
               style={{ marginRight: 6 }}
             >
-              Accept (Ctrl+A)
+              Accept ({MOD_KEY}+A)
             </button>
             <button className="tp-btn" onClick={() => setShowPrintModal(true)}>
-              Print (Ctrl+P)
+              Print ({MOD_KEY}+P)
             </button>
             <button className="tp-btn" onClick={addItem} style={{ marginLeft: 6 }}>
               + Add Line
@@ -413,7 +414,7 @@ export default function SaleVoucherPage() {
         <div className="tp-modal-overlay" onClick={() => setShowPreview(false)}>
           <div style={{ background: '#ffffff', width: '850px', maxHeight: '90vh', overflow: 'auto', padding: 20, boxShadow: '0 8px 30px rgba(0,0,0,0.5)' }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
-              <button className="tp-btn primary" onClick={() => window.print()}>Print Invoice (Ctrl+P)</button>
+              <button className="tp-btn primary" onClick={() => window.print()}>Print Invoice ({MOD_KEY}+P)</button>
               <button className="tp-btn" onClick={() => setShowPreview(false)}>Close Preview (Esc)</button>
             </div>
             <A4Invoice

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Briefcase, Plus, ChevronRight, Check } from 'lucide-react';
 import { api } from '../services/api';
 import { useAppStore } from '../stores/appStore';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import type { Company } from '@agre/shared/types';
 
 export const CompanySelectionPage: React.FC = () => {
@@ -11,6 +12,20 @@ export const CompanySelectionPage: React.FC = () => {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
+
+  useKeyboardShortcuts([
+    {
+      key: 'Escape',
+      action: () => {
+        if (showCreate) {
+          setShowCreate(false);
+        } else if (currentCompany) {
+          navigate('/');
+        }
+      },
+      description: 'Back',
+    },
+  ]);
 
   // Form State
   const [name, setName] = useState('');
@@ -204,7 +219,15 @@ export const CompanySelectionPage: React.FC = () => {
                 </div>
               )}
 
-              <div style={{ marginTop: '20px', borderTop: '1px solid #cadfe8', paddingTop: '16px', display: 'flex', justifyContent: 'center' }}>
+              <div style={{ marginTop: '20px', borderTop: '1px solid #cadfe8', paddingTop: '16px', display: 'flex', justifyContent: 'center', gap: '12px' }}>
+                {currentCompany && (
+                  <button
+                    onClick={() => navigate('/')}
+                    className="tp-btn"
+                  >
+                    ← Back to Gateway
+                  </button>
+                )}
                 <button
                   onClick={() => setShowCreate(true)}
                   className="tp-btn primary"

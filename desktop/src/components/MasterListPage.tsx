@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { useKeyboardShortcuts, ALT_KEY, MOD_KEY } from '../hooks/useKeyboardShortcuts';
 
 export interface Column<T> {
   key: string;
@@ -64,10 +64,11 @@ export default function MasterListPage<T extends { id: string }>({
   };
 
   useKeyboardShortcuts([
-    { key: 'c', ctrl: true, action: () => onAdd?.(), description: 'Create' },
-    { key: 'n', ctrl: true, action: () => onAdd?.(), description: 'New' },
-    { key: 'd', ctrl: true, action: handleDeleteSelected, description: 'Delete' },
-    { key: 'd', alt: true, action: handleDeleteSelected, description: 'Alt+D Delete' },
+    // Avoid overriding Ctrl+C (Copy) on Windows/macOS — use Alt+C / Ctrl+N instead.
+    { key: 'c', alt: true, action: () => onAdd?.(), description: `Create (${ALT_KEY}+C)` },
+    { key: 'n', ctrl: true, action: () => onAdd?.(), description: `New (${MOD_KEY}+N)` },
+    { key: 'd', ctrl: true, action: handleDeleteSelected, description: `Delete (${MOD_KEY}+D)` },
+    { key: 'd', alt: true, action: handleDeleteSelected, description: `Delete (${ALT_KEY}+D)` },
     { key: 'Delete', action: handleDeleteSelected, description: 'Delete' },
     { key: 'ArrowDown', action: () => setSelectedIndex((i) => Math.min(i + 1, filteredData.length - 1)), description: 'Down' },
     { key: 'ArrowUp', action: () => setSelectedIndex((i) => Math.max(i - 1, 0)), description: 'Up' },
@@ -106,7 +107,7 @@ export default function MasterListPage<T extends { id: string }>({
           />
           {onAdd && (
             <button className="tp-btn primary" onClick={onAdd}>
-              + {addLabel} (Ctrl+C)
+              + {addLabel} ({ALT_KEY}+C)
             </button>
           )}
         </div>
@@ -130,7 +131,7 @@ export default function MasterListPage<T extends { id: string }>({
             {filteredData.length === 0 ? (
               <tr>
                 <td colSpan={columns.length + (onDelete ? 2 : 1)} style={{ textAlign: 'center', padding: '30px', color: '#64748b' }}>
-                  No records found. Click "+ {addLabel}" or press Ctrl+C to add.
+                  No records found. Click "+ {addLabel}" or press {ALT_KEY}+C / {MOD_KEY}+N to add.
                 </td>
               </tr>
             ) : (
@@ -159,7 +160,7 @@ export default function MasterListPage<T extends { id: string }>({
                           className="tp-btn"
                           style={{ color: '#b91c1c', borderColor: '#fca5a5', padding: '1px 6px', fontSize: '10px' }}
                           onClick={() => onDelete(item)}
-                          title="Delete (Alt+D)"
+                          title={`Delete (${ALT_KEY}+D)`}
                         >
                           Delete
                         </button>
@@ -175,7 +176,7 @@ export default function MasterListPage<T extends { id: string }>({
 
       {/* Table Footer Guide */}
       <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', fontSize: 11, color: '#4b5563' }}>
-        <span>Press <strong>Enter</strong> to Edit | <strong>Alt+D</strong> / <strong>Delete</strong> to Remove | Arrow Keys <strong>↑ ↓</strong> to navigate</span>
+        <span>Press <strong>Enter</strong> to Edit | <strong>{ALT_KEY}+C</strong> / <strong>{MOD_KEY}+N</strong> to Add | <strong>{ALT_KEY}+D</strong> / <strong>Delete</strong> to Remove | Arrow Keys <strong>↑ ↓</strong> to navigate</span>
         <span>Esc to Quit</span>
       </div>
     </div>

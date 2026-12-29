@@ -39,13 +39,14 @@ const GATEWAY_MENU: MenuCategory[] = [
     items: [
       { label: 'Day Book', hotkey: 'D', path: '/reports/daybook' },
       { label: 'Stock Summary', hotkey: 'T', path: '/reports/stock-summary' },
-      { label: 'Outstanding Dues', hotkey: 'O', path: '/reports/outstanding' },
+      { label: 'Outstanding Dues', hotkey: 'U', path: '/reports/outstanding' },
       { label: 'Analytics Dashboard', hotkey: 'A', path: '/reports/analytics' },
     ],
   },
   {
     title: 'Utilities & Settings',
     items: [
+      { label: 'Select / Switch Company', hotkey: 'W', path: '/select-company' },
       { label: 'Company Settings', hotkey: 'K', path: '/settings' },
       { label: 'Data Export / Import', hotkey: 'X', path: '/utilities/export' },
       { label: 'Sync & Network', hotkey: 'N', path: '/utilities/sync' },
@@ -67,12 +68,18 @@ export default function Gateway() {
     { key: 'c', action: () => navigate('/masters/customers'), description: 'Customers' },
     { key: 's', action: () => navigate('/masters/suppliers'), description: 'Suppliers' },
     { key: 'l', action: () => navigate('/masters/ledgers'), description: 'Ledgers' },
+    { key: 'o', action: () => navigate('/transactions/order'), description: 'Order Entry' },
     { key: 'r', action: () => navigate('/transactions/receipt'), description: 'Receipt' },
     { key: 'y', action: () => navigate('/transactions/payment'), description: 'Payment' },
+    { key: 'e', action: () => navigate('/transactions/expense'), description: 'Expense' },
     { key: 'd', action: () => navigate('/reports/daybook'), description: 'Day Book' },
     { key: 't', action: () => navigate('/reports/stock-summary'), description: 'Stock' },
-    { key: 'o', action: () => navigate('/reports/outstanding'), description: 'Outstanding' },
+    { key: 'u', action: () => navigate('/reports/outstanding'), description: 'Outstanding' },
     { key: 'a', action: () => navigate('/reports/analytics'), description: 'Analytics' },
+    { key: 'w', action: () => navigate('/select-company'), description: 'Switch Company' },
+    { key: 'k', action: () => navigate('/settings'), description: 'Settings' },
+    { key: 'x', action: () => navigate('/utilities/export'), description: 'Export / Import' },
+    { key: 'n', action: () => navigate('/utilities/sync'), description: 'Sync & Network' },
   ]);
 
   let globalIdx = -1;

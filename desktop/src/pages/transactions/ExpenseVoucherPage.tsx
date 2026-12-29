@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Save, Printer } from 'lucide-react';
-import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
+import { useKeyboardShortcuts, MOD_KEY } from '../../hooks/useKeyboardShortcuts';
 import { formatCurrency } from '@agre/shared/utils/currency';
 import type { PaymentMode } from '@agre/shared/types';
 import { PAYMENT_MODE_LABELS } from '@agre/shared/constants';
@@ -23,6 +23,7 @@ export default function ExpenseVoucherPage() {
 
   useKeyboardShortcuts([
     { key: 's', ctrl: true, action: handleSave, description: 'Save' },
+    { key: 'a', ctrl: true, action: handleSave, description: 'Accept' },
     { key: 'Escape', action: () => navigate('/'), description: 'Back' },
   ]);
 
@@ -96,8 +97,8 @@ export default function ExpenseVoucherPage() {
       </div>
 
       <div className="voucher-actions">
-        <button className="btn btn-accent" onClick={handleSave}>
-          <Save size={14} /> Record Expense <span className="shortcut">Ctrl+S</span>
+        <button data-save="true" className="btn btn-accent" onClick={handleSave}>
+          <Save size={14} /> Record Expense <span className="shortcut">{MOD_KEY}+S</span>
         </button>
         <div style={{ flex: 1 }} />
         <button className="btn" onClick={() => navigate('/')}>
