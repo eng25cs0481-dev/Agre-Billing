@@ -1,5 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { HashRouter, Routes, Route } from 'react-router-dom';
+import { getDesktopDatabase, isTauriRuntime } from './db';
+import { startDesktopSyncLoop } from './sync/desktopSync';
+import { useAppStore } from './stores/appStore';
 import AppLayout from './layouts/AppLayout';
 import Gateway from './pages/Gateway';
 import PlaceholderPage from './pages/PlaceholderPage';
@@ -38,10 +41,57 @@ import SyncPage from './pages/utilities/SyncPage';
 import './index.css';
 
 export default function App() {
+  const [dbReady, setDbReady] = useState(!isTauriRuntime());
+  const [dbError, setDbError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let active = true;
+    let stopSync: (() => void) | undefined;
+
+    (async () => {
+      try {
+        await getDesktopDatabase();
+        if (!active) return;
+        setDbReady(true);
+        stopSync = startDesktopSyncLoop(() => useAppStore.getState().company?.id ?? null);
+      } catch (err) {
+        if (active) {
+          setDbError(err instanceof Error ? err.message : String(err));
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+      stopSync?.();
+    };
+  }, []);
+
+  if (dbError) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', alignItems: 'center', justifyContent: 'center', padding: 24, color: '#991b1b', textAlign: 'center' }}>
+        <h2 style={{ marginBottom: 8 }}>Database Initialization Failed</h2>
+        <p style={{ maxWidth: 520, marginBottom: 16 }}>{dbError}</p>
+        <button className="tp-btn primary" onClick={() => window.location.reload()}>
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  if (!dbReady) {
+    return (
+      <div style={{ display: 'flex', height: '100vh', alignItems: 'center', justifyContent: 'center', color: '#0c3c78', fontWeight: 'bold' }}>
+        Opening local database...
+      </div>
+    );
+  }
+
   return (
     <HashRouter>
       <Routes>
-        {/* Auth / Select Company */}
+        {/* Select Company */}
         <Route path="/select-company" element={<CompanySelectionPage />} />
         
         <Route element={<AppLayout />}>

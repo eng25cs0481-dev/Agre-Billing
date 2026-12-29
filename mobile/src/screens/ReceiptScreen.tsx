@@ -8,23 +8,49 @@ import {
   Alert,
 } from 'react-native';
 import { formatCurrency } from '@agre/shared';
+import { getMobileDatabase } from '../db';
+import { useAppStore } from '../stores/appStore';
 
 export const ReceiptScreen: React.FC = () => {
+  const company = useAppStore((s) => s.company);
   const [customerName, setCustomerName] = useState('');
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState<'cash' | 'upi'>('cash');
   const [refNo, setRefNo] = useState('');
 
-  const handleRecord = () => {
-    if (!amount || parseFloat(amount) <= 0) {
+  const handleRecord = async () => {
+    const parsedAmount = parseFloat(amount);
+    if (!parsedAmount || parsedAmount <= 0) {
       Alert.alert('Invalid Amount', 'Please enter a valid amount.');
       return;
     }
-    Alert.alert(
-      'Receipt Recorded',
-      `Received: ${formatCurrency(parseFloat(amount))}\nFrom: ${customerName || 'Customer'}\nVia: ${mode.toUpperCase()}`,
-      [{ text: 'OK', onPress: () => { setAmount(''); setCustomerName(''); setRefNo(''); } }]
-    );
+    if (!company?.id) {
+      Alert.alert('No company selected', 'Please select a company first.');
+      return;
+    }
+    try {
+      const db = await getMobileDatabase();
+      const customers = await db.listCustomers(company.id);
+      const matched = customers.find((c) => c.name.toLowerCase() === customerName.trim().toLowerCase());
+      const result = await db.createVoucher({
+        company_id: company.id,
+        voucher_type: 'receipt',
+        date: new Date().toISOString().split('T')[0],
+        party_id: matched?.id,
+        party_type: 'customer',
+        party_name: customerName.trim() || 'Customer',
+        reference_number: refNo.trim() || undefined,
+        payment_mode: mode,
+        amount: parsedAmount,
+      });
+      Alert.alert(
+        'Receipt Saved',
+        `Voucher: ${result.voucher_number}\nReceived: ${formatCurrency(result.total_amount)}\nFrom: ${customerName || 'Customer'}\nVia: ${mode.toUpperCase()}`,
+        [{ text: 'OK', onPress: () => { setAmount(''); setCustomerName(''); setRefNo(''); } }]
+      );
+    } catch (err) {
+      Alert.alert('Save Failed', err instanceof Error ? err.message : 'Could not save receipt.');
+    }
   };
 
   return (

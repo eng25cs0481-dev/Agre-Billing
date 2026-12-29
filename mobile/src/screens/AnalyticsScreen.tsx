@@ -11,7 +11,7 @@ import {
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
-import { formatCurrency } from '@agre/shared';
+import { formatCurrency, logEvent } from '@agre/shared';
 import { useAppStore } from '../stores/appStore';
 
 interface AnalyticsProps {
@@ -33,6 +33,7 @@ export const AnalyticsScreen: React.FC<AnalyticsProps> = ({ onBack, onMenuPress 
   const [tab, setTab] = useState<Tab>('overview');
   const [year, setYear] = useState(currentYear);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [monthlyItems, setMonthlyItems] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
@@ -44,8 +45,12 @@ export const AnalyticsScreen: React.FC<AnalyticsProps> = ({ onBack, onMenuPress 
 
   useEffect(() => {
     async function loadData() {
-      if (!company) return;
+      if (!company) {
+        setLoading(false);
+        return;
+      }
       setLoading(true);
+      setLoadError(null);
       try {
         const companyId = company.id;
         const [mi, cat, geo, cust] = await Promise.all([
@@ -54,12 +59,38 @@ export const AnalyticsScreen: React.FC<AnalyticsProps> = ({ onBack, onMenuPress 
           supabase.rpc('get_analytics_geography', { p_company_id: companyId, p_start_date: startDate, p_end_date: endDate }),
           supabase.rpc('get_analytics_customers', { p_company_id: companyId, p_start_date: startDate, p_end_date: endDate }),
         ]);
+
+        const firstErr = mi.error || cat.error || geo.error || cust.error;
+        if (firstErr) {
+          logEvent('error', 'mobile.analytics', 'Analytics RPC failed', {
+            companyId,
+            year,
+            code: firstErr.code,
+            message: firstErr.message,
+          });
+          setLoadError(
+            firstErr.code === '42501'
+              ? 'Unable to access cloud analytics. Please check your Supabase configuration.'
+              : 'Unable to load analytics right now. Please check your connection and try again.'
+          );
+          setMonthlyItems([]);
+          setCategories([]);
+          setGeography([]);
+          setCustomers([]);
+          return;
+        }
+
         setMonthlyItems(mi.data || []);
         setCategories(cat.data || []);
         setGeography(geo.data || []);
         setCustomers(cust.data || []);
-      } catch (err) {
-        console.error('Mobile Analytics Load Error:', err);
+      } catch (err: any) {
+        logEvent('error', 'mobile.analytics', 'Analytics load failed', {
+          companyId: company.id,
+          year,
+          message: err?.message || 'Unknown error',
+        });
+        setLoadError('Unable to load analytics right now. Please check your connection and try again.');
       } finally {
         setLoading(false);
       }
@@ -127,7 +158,7 @@ export const AnalyticsScreen: React.FC<AnalyticsProps> = ({ onBack, onMenuPress 
           <Feather name="chevron-left" size={18} color="#2563eb" />
         </TouchableOpacity>
         <Text style={styles.yearText}>FY {year}–{year + 1}</Text>
-        <TouchableOpacity onPress={() => setYear(Math.min(year + 1, currentYear))} style={styles.yearBtn}>
+        <TouchableOpacity onPress={() => setYear(Math.min(year + 1, currentYear))} disabled={year >= currentYear} style={styles.yearBtn}>
           <Feather name="chevron-right" size={18} color={year >= currentYear ? '#cbd5e1' : '#2563eb'} />
         </TouchableOpacity>
       </View>
@@ -148,6 +179,18 @@ export const AnalyticsScreen: React.FC<AnalyticsProps> = ({ onBack, onMenuPress 
 
       {/* Content */}
       <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 30 }}>
+        {loadError && (
+          <View style={{
+            backgroundColor: '#fef2f2',
+            borderWidth: 1,
+            borderColor: '#fecaca',
+            borderRadius: 10,
+            padding: 12,
+            marginBottom: 12,
+          }}>
+            <Text style={{ color: '#991b1b', fontSize: 12, fontWeight: '600' }}>{loadError}</Text>
+          </View>
+        )}
         {loading ? (
           <ActivityIndicator size="large" color="#2563eb" style={{ marginTop: 60 }} />
         ) : (

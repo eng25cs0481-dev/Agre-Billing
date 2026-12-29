@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useKeyboardShortcuts, MOD_KEY } from '../../hooks/useKeyboardShortcuts';
-import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { api } from '../../services/api';
+import { useAppStore } from '../../stores/appStore';
 
 const DEFAULT_CATEGORIES = ['Grocery', 'Dairy Products', 'Beverages', 'Packaged Food', 'Personal Care', 'Primary / General'];
 const DEFAULT_UNITS = ['Pcs', 'Kg', 'Ltr', 'Box', 'g', 'm', 'Pkt', 'Doz', 'Nos'];
 
 export default function ProductFormPage() {
   const navigate = useNavigate();
+  const company = useAppStore((s) => s.company);
   const { id } = useParams<{ id?: string }>();
   const isEditing = Boolean(id && id !== 'new');
 
@@ -28,15 +30,21 @@ export default function ProductFormPage() {
 
   // Load existing product when editing
   useEffect(() => {
-    if (isEditing && id && isSupabaseConfigured()) {
-      supabase.from('products').select('*').eq('id', id).single().then(({ data, error }) => {
+    if (isEditing && id) {
+      api.getProductById(id).then((data) => {
         if (data) {
           setName(data.name || '');
           setSku(data.sku || '');
+          if (data.category_name) setCategoryName(data.category_name);
+          const unitLabel = data.unit_symbol || data.unit_name;
+          if (unitLabel) setUnitName(unitLabel);
           setCostPrice(data.cost_price ?? '');
           setSellingPrice(data.selling_price ?? '');
           setMinStock(data.minimum_stock ?? '');
         }
+        setLoading(false);
+      }).catch((err) => {
+        console.error('Failed to load product:', err);
         setLoading(false);
       });
     }
@@ -44,33 +52,34 @@ export default function ProductFormPage() {
 
   // Fetch categories & units
   useEffect(() => {
-    if (!isSupabaseConfigured()) return;
+    if (!company?.id) return;
 
-    supabase.from('categories').select('name').order('name').then(({ data }) => {
-      if (data && data.length > 0) {
+    api.getCategories(company.id).then((data) => {
+      if (data.length > 0) {
         const catNames = data.map((c: any) => c.name);
         setCategories(Array.from(new Set([...catNames, ...DEFAULT_CATEGORIES])));
       }
     });
 
-    supabase.from('units').select('symbol').order('symbol').then(({ data }) => {
-      if (data && data.length > 0) {
+    api.getUnits(company.id).then((data) => {
+      if (data.length > 0) {
         const unitSymbols = data.map((u: any) => u.symbol);
         setUnits(Array.from(new Set([...unitSymbols, ...DEFAULT_UNITS])));
       }
     });
-  }, []);
+  }, [company?.id]);
 
   const handleCategoryChange = async (val: string) => {
     if (val === '__NEW__') {
       const customCat = prompt('Enter New Category / Group Name:');
-      if (customCat && customCat.trim()) {
+      if (customCat && customCat.trim() && company?.id) {
         const clean = customCat.trim();
-        setCategories((prev) => [clean, ...prev]);
-        setCategoryName(clean);
-
-        if (isSupabaseConfigured()) {
-          await supabase.from('categories').insert([{ name: clean }]);
+        try {
+          await api.saveCategory({ company_id: company.id, name: clean });
+          setCategories((prev) => [clean, ...prev]);
+          setCategoryName(clean);
+        } catch (err: any) {
+          alert('Failed to save category: ' + err.message);
         }
       }
     } else {
@@ -81,13 +90,14 @@ export default function ProductFormPage() {
   const handleUnitChange = async (val: string) => {
     if (val === '__NEW__') {
       const customUnit = prompt('Enter New Unit Symbol (e.g. Roll, Set, Quintal):');
-      if (customUnit && customUnit.trim()) {
+      if (customUnit && customUnit.trim() && company?.id) {
         const clean = customUnit.trim();
-        setUnits((prev) => [clean, ...prev]);
-        setUnitName(clean);
-
-        if (isSupabaseConfigured()) {
-          await supabase.from('units').insert([{ symbol: clean, name: clean, decimal_places: 0 }]);
+        try {
+          await api.saveUnit({ company_id: company.id, symbol: clean, name: clean, decimal_places: 0 });
+          setUnits((prev) => [clean, ...prev]);
+          setUnitName(clean);
+        } catch (err: any) {
+          alert('Failed to save unit: ' + err.message);
         }
       }
     } else {
@@ -96,45 +106,37 @@ export default function ProductFormPage() {
   };
 
   const handleSave = async () => {
+    if (saving) return;
     if (!name.trim()) {
       alert('Please enter Product / Item Name');
+      return;
+    }
+    if (!company?.id) {
+      alert('Please select a company first.');
       return;
     }
 
     setSaving(true);
 
     try {
-      if (isSupabaseConfigured()) {
-        const payload = {
-          name: name.trim(),
-          sku: sku.trim() || undefined,
-          cost_price: Number(costPrice) || 0,
-          selling_price: Number(sellingPrice) || 0,
-          minimum_stock: Number(minStock) || 0,
-          is_active: true,
-          updated_at: new Date().toISOString(),
-        };
-
-        let resultError;
-        if (isEditing && id) {
-          const { error } = await supabase.from('products').update(payload).eq('id', id);
-          resultError = error;
-        } else {
-          const { error } = await supabase.from('products').insert([payload]);
-          resultError = error;
-        }
-
-        if (resultError) {
-          alert('Database Error: ' + resultError.message);
-          setSaving(false);
-          return;
-        }
-      }
+      await api.saveProduct({
+        id: isEditing ? id : undefined,
+        company_id: company.id,
+        name: name.trim(),
+        sku: sku.trim() || undefined,
+        category_name: categoryName,
+        unit_name: unitName,
+        unit_symbol: unitName,
+        cost_price: Number(costPrice) || 0,
+        selling_price: Number(sellingPrice) || 0,
+        minimum_stock: Number(minStock) || 0,
+        opening_stock: Number(openingStock) || 0,
+      });
 
       setSavedMessage(true);
       setTimeout(() => {
         navigate('/masters/products');
-      }, 700);
+      }, 400);
     } catch (err: any) {
       alert('Error saving product: ' + err.message);
     } finally {

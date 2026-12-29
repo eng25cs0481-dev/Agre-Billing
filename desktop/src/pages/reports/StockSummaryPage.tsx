@@ -10,11 +10,20 @@ export default function StockSummaryPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!company) return;
-    api.getStockSummary(company.id).then((data) => {
-      setStock(data);
+    if (!company) {
       setLoading(false);
-    });
+      return;
+    }
+    api
+      .getStockSummary(company.id)
+      .then((data) => {
+        setStock(data);
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error('Failed to load stock summary:', err);
+        setLoading(false);
+      });
   }, [company]);
 
   const totalValue = stock.reduce((sum, s) => sum + s.stock_value, 0);

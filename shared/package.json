@@ -11,6 +11,7 @@
     "./constants": "./src/constants/index.ts",
     "./calculations": "./src/calculations/index.ts",
     "./validation": "./src/validation/index.ts",
+    "./db": "./src/db/index.ts",
     "./utils": "./src/utils/index.ts",
     "./utils/currency": "./src/utils/currency.ts",
     "./utils/date": "./src/utils/date.ts"

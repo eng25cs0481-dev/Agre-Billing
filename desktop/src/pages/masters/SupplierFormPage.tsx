@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useKeyboardShortcuts, MOD_KEY } from '../../hooks/useKeyboardShortcuts';
-import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { api } from '../../services/api';
+import { useAppStore } from '../../stores/appStore';
 
 export default function SupplierFormPage() {
   const navigate = useNavigate();
+  const company = useAppStore((s) => s.company);
   const { id } = useParams<{ id?: string }>();
   const isEditing = Boolean(id && id !== 'new');
 
@@ -21,8 +23,8 @@ export default function SupplierFormPage() {
   const [savedMessage, setSavedMessage] = useState(false);
 
   useEffect(() => {
-    if (isEditing && id && isSupabaseConfigured()) {
-      supabase.from('suppliers').select('*').eq('id', id).single().then(({ data }) => {
+    if (isEditing && id) {
+      api.getSupplierById(id).then((data) => {
         if (data) {
           setName(data.name || '');
           setCode(data.code || '');
@@ -39,48 +41,37 @@ export default function SupplierFormPage() {
   }, [id, isEditing]);
 
   const handleSave = async () => {
+    if (saving) return;
     if (!name.trim()) {
       alert('Please enter Supplier Name');
+      return;
+    }
+
+    if (!company?.id) {
+      alert('Please select a company first.');
       return;
     }
 
     setSaving(true);
 
     try {
-      if (isSupabaseConfigured()) {
-        const payload = {
-          name: name.trim(),
-          code: code.trim() || undefined,
-          phone: phone.trim() || undefined,
-          address: address.trim() || undefined,
-          city: city.trim() || undefined,
-          state: state.trim() || undefined,
-          payment_terms: Number(paymentTerms) || 30,
-          opening_balance: Number(openingBalance) || 0,
-          is_active: true,
-          updated_at: new Date().toISOString(),
-        };
-
-        let resultError;
-        if (isEditing && id) {
-          const { error } = await supabase.from('suppliers').update(payload).eq('id', id);
-          resultError = error;
-        } else {
-          const { error } = await supabase.from('suppliers').insert([payload]);
-          resultError = error;
-        }
-
-        if (resultError) {
-          alert('Database Error: ' + resultError.message);
-          setSaving(false);
-          return;
-        }
-      }
+      await api.saveSupplier({
+        id: isEditing ? id : undefined,
+        company_id: company.id,
+        name: name.trim(),
+        code: code.trim() || undefined,
+        phone: phone.trim() || undefined,
+        address: address.trim() || undefined,
+        city: city.trim() || undefined,
+        state: state.trim() || undefined,
+        payment_terms: Number(paymentTerms) || 30,
+        opening_balance: Number(openingBalance) || 0,
+      });
 
       setSavedMessage(true);
       setTimeout(() => {
         navigate('/masters/suppliers');
-      }, 700);
+      }, 400);
     } catch (err: any) {
       alert('Error saving supplier: ' + err.message);
     } finally {

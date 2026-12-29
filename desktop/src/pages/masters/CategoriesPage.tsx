@@ -1,22 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import React, { useState, useEffect, useCallback } from 'react';
+import { api } from '../../services/api';
+import { useAppStore } from '../../stores/appStore';
 import MasterListPage, { type Column } from '../../components/MasterListPage';
 
 interface CategoryItem {
   id: string;
   name: string;
   description?: string;
-  created_at?: string;
 }
-
-const DEFAULT_CATEGORIES: CategoryItem[] = [
-  { id: '1', name: 'Grocery', description: 'Grains, Pulses, Oils, Spices' },
-  { id: '2', name: 'Dairy Products', description: 'Milk, Butter, Cheese, Ghee' },
-  { id: '3', name: 'Beverages', description: 'Tea, Coffee, Juices, Cold Drinks' },
-  { id: '4', name: 'Packaged Food', description: 'Biscuits, Snacks, Noodles' },
-  { id: '5', name: 'Personal Care', description: 'Soaps, Shampoos, Cosmetics' },
-  { id: '6', name: 'General', description: 'Uncategorized / Primary' },
-];
 
 const columns: Column<CategoryItem>[] = [
   { key: 'name', label: 'Category Name', width: '35%' },
@@ -24,52 +15,51 @@ const columns: Column<CategoryItem>[] = [
 ];
 
 export default function CategoriesPage() {
-  const [categories, setCategories] = useState<CategoryItem[]>(DEFAULT_CATEGORIES);
-  const [loading, setLoading] = useState(false);
+  const company = useAppStore((s) => s.company);
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const fetchCategories = async () => {
-    if (!isSupabaseConfigured()) return;
-    setLoading(true);
-    const { data } = await supabase.from('categories').select('*').order('name');
-    if (data && data.length > 0) {
-      setCategories(data);
+  const fetchCategories = useCallback(async () => {
+    if (!company?.id) {
+      setLoading(false);
+      return;
     }
-    setLoading(false);
-  };
+    setLoading(true);
+    try {
+      const data = await api.getCategories(company.id);
+      setCategories(data);
+    } finally {
+      setLoading(false);
+    }
+  }, [company?.id]);
 
   useEffect(() => {
     fetchCategories();
-  }, []);
+  }, [fetchCategories]);
 
   const handleAddCategory = async () => {
+    if (!company?.id) {
+      alert('Please select a company first.');
+      return;
+    }
     const name = prompt('Enter New Category / Group Name (e.g. Electronics, Garments, Hardware):');
     if (!name || !name.trim()) return;
 
-    if (isSupabaseConfigured()) {
-      const { error } = await supabase.from('categories').insert([{ name: name.trim() }]);
-      if (error) {
-        alert('Database error: ' + error.message);
-        return;
-      }
+    try {
+      await api.saveCategory({ company_id: company.id, name: name.trim() });
       fetchCategories();
-    } else {
-      setCategories([...categories, { id: Date.now().toString(), name: name.trim() }]);
+    } catch (err) {
+      alert('Database error: ' + (err instanceof Error ? err.message : String(err)));
     }
   };
 
   const handleDeleteCategory = async (c: CategoryItem) => {
-    const confirmDelete = window.confirm(`Are you sure you want to delete the category "${c.name}"?`);
-    if (!confirmDelete) return;
-
-    if (isSupabaseConfigured() && c.id.length > 10) {
-      const { error } = await supabase.from('categories').delete().eq('id', c.id);
-      if (error) {
-        alert('Database error: ' + error.message);
-        return;
-      }
+    if (!window.confirm(`Are you sure you want to delete the category "${c.name}"?`)) return;
+    try {
+      await api.deleteCategory(c.id);
       fetchCategories();
-    } else {
-      setCategories((prev) => prev.filter((item) => item.id !== c.id && item.name !== c.name));
+    } catch (err) {
+      alert('Database error: ' + (err instanceof Error ? err.message : String(err)));
     }
   };
 
@@ -83,13 +73,15 @@ export default function CategoriesPage() {
       addLabel="New Category"
       onAdd={handleAddCategory}
       onDelete={handleDeleteCategory}
-      onEdit={(c) => {
+      onEdit={async (c) => {
+        if (!company?.id) return;
         const newName = prompt('Rename Category:', c.name);
         if (newName && newName.trim()) {
-          if (isSupabaseConfigured() && c.id.length > 10) {
-            supabase.from('categories').update({ name: newName.trim() }).eq('id', c.id).then(fetchCategories);
-          } else {
-            setCategories((prev) => prev.map((item) => item.id === c.id ? { ...item, name: newName.trim() } : item));
+          try {
+            await api.saveCategory({ id: c.id, company_id: company.id, name: newName.trim(), description: c.description });
+            fetchCategories();
+          } catch (err) {
+            alert('Database error: ' + (err instanceof Error ? err.message : String(err)));
           }
         }
       }}

@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Save, RefreshCw, CheckCircle } from 'lucide-react';
 import { useAppStore } from '../../stores/appStore';
 import { useKeyboardShortcuts, MOD_KEY } from '../../hooks/useKeyboardShortcuts';
-import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { api } from '../../services/api';
+import { logEvent } from '@agre/shared';
 
 export default function SettingsPage() {
   const company = useAppStore((s) => s.company);
@@ -16,6 +17,8 @@ export default function SettingsPage() {
   const [email, setEmail] = useState(company?.email || 'contact@agre.local');
   const [currencySymbol, setCurrencySymbol] = useState(company?.currency_symbol || '₹');
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Sync inputs with company store when store loads
   useEffect(() => {
@@ -35,47 +38,48 @@ export default function SettingsPage() {
   const [updateStatus, setUpdateStatus] = useState<string | null>(null);
 
   const handleSave = async () => {
+    if (saving) return;
+    setSaveError(null);
+    if (!company?.id) {
+      setSaveError('No active company is selected. Please select or create a company first.');
+      return;
+    }
+    setSaving(true);
+
     const updatedCompany = {
-      id: company?.id || 'main-company',
-      name: name.trim() || 'Agre Machinery And Hardware Stores',
+      ...company,
+      id: company.id,
+      name: name.trim() || company.name,
       address: address.trim(),
       city: city.trim(),
       state: state.trim(),
       phone: phone.trim(),
       email: email.trim(),
-      currency_code: 'INR',
+      currency_code: company.currency_code || 'INR',
       currency_symbol: currencySymbol.trim() || '₹',
-      decimal_places: 2,
-      books_beginning_date: '2026-04-01',
-      created_at: company?.created_at || new Date().toISOString(),
+      decimal_places: company.decimal_places ?? 2,
+      books_beginning_date: company.books_beginning_date || '2026-04-01',
+      created_at: company.created_at || new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
 
-    // 1. Save to persisted store (localStorage)
-    setCompany(updatedCompany);
-
-    // 2. Sync to Supabase if connected
-    if (isSupabaseConfigured()) {
-      try {
-        await supabase.from('companies').upsert([
-          {
-            name: updatedCompany.name,
-            address: updatedCompany.address,
-            city: updatedCompany.city,
-            state: updatedCompany.state,
-            phone: updatedCompany.phone,
-            email: updatedCompany.email,
-            currency_symbol: updatedCompany.currency_symbol,
-            updated_at: new Date().toISOString(),
-          },
-        ]);
-      } catch (e) {
-        console.warn('Could not sync company to cloud:', e);
-      }
+    try {
+      // Offline-first: persists to LocalDatabase (sync queued) in Tauri,
+      // or explicit id-scoped UPDATE in browser mode (never blind upsert without id).
+      const persisted = await api.updateCompany(updatedCompany);
+      setCompany(persisted);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    } catch (e: any) {
+      logEvent('error', 'settings.company', 'Failed to save company profile', {
+        companyId: company.id,
+        code: e?.code,
+        message: e?.message || 'Unknown error',
+      });
+      setSaveError(e?.message || 'Failed to save company settings.');
+    } finally {
+      setSaving(false);
     }
-
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
   };
 
   useKeyboardShortcuts([
@@ -91,12 +95,12 @@ export default function SettingsPage() {
       const res = await fetch('https://api.github.com/repos/eng25cs0481-dev/Agre-Billing/releases/latest');
       if (res.ok) {
         const release = await res.json();
-        setUpdateStatus(`Latest version is ${release.tag_name || 'v1.0.0'}. You are on the newest build.`);
+        setUpdateStatus(`Latest version is ${release.tag_name || 'v1.1.1'}. You are on the newest build.`);
       } else {
-        setUpdateStatus('Agre Billing v1.0.0 is up to date (No new releases).');
+        setUpdateStatus('Agre Billing v1.1.1 is up to date (No new releases).');
       }
     } catch {
-      setUpdateStatus('Agre Billing v1.0.0 is up to date.');
+      setUpdateStatus('Agre Billing v1.1.1 is up to date.');
     } finally {
       setCheckingUpdate(false);
     }
@@ -107,6 +111,7 @@ export default function SettingsPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <h1 style={{ fontSize: 14, fontWeight: 'bold', color: '#0c3c78' }}>Company & System Settings</h1>
         {saved && <span style={{ color: '#15803d', fontWeight: 'bold', fontSize: 12 }}>✓ Company Info Saved Successfully</span>}
+        {saveError && <span style={{ color: '#b91c1c', fontWeight: 'bold', fontSize: 12 }}>✗ {saveError}</span>}
       </div>
 
       {/* Company Profile Card */}
@@ -167,8 +172,8 @@ export default function SettingsPage() {
         </div>
 
         <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end' }}>
-          <button data-save="true" className="tp-btn primary" onClick={handleSave}>
-            <Save size={13} style={{ marginRight: 4 }} /> Save Company Profile ({MOD_KEY}+A)
+          <button data-save="true" className="tp-btn primary" onClick={handleSave} disabled={saving}>
+            <Save size={13} style={{ marginRight: 4 }} /> {saving ? 'Saving...' : `Save Company Profile (${MOD_KEY}+A)`}
           </button>
         </div>
       </div>
@@ -184,7 +189,7 @@ export default function SettingsPage() {
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc', padding: 12, border: '1px solid #e2e8f0', borderRadius: 3 }}>
           <div>
-            <div style={{ fontWeight: 'bold', fontSize: 12, color: '#0f172a' }}>Installed Version: v1.0.0 (Release Build)</div>
+            <div style={{ fontWeight: 'bold', fontSize: 12, color: '#0f172a' }}>Installed Version: v1.1.1 (Release Build)</div>
             <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 2 }}>Platform: Desktop (Tauri 2 + React) | Accounting Engine: 7.1</div>
           </div>
           <button className="tp-btn" onClick={checkForUpdates} disabled={checkingUpdate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

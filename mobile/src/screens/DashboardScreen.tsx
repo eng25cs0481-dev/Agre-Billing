@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { formatCurrency } from '@agre/shared';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { supabase } from '../lib/supabase';
+import { getMobileDatabase } from '../db';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppStore } from '../stores/appStore';
 
@@ -26,32 +26,29 @@ export const DashboardScreen: React.FC<DashboardProps> = ({ onNavigate, onMenuPr
   const [products, setProducts] = useState<any[]>([]);
   const [totalItems, setTotalItems] = useState(0);
   const [totalCustomers, setTotalCustomers] = useState(0);
-
-  // Placeholder metrics
-  const todaySales = 0;
-  const billsCount = 0;
+  const [todaySales, setTodaySales] = useState(0);
+  const [billsCount, setBillsCount] = useState(0);
 
   useEffect(() => {
     async function loadDashboardData() {
-      if (!company) return;
+      if (!company) {
+        setLoading(false);
+        return;
+      }
       try {
-        const { count: itemsCount } = await supabase
-          .from('products')
-          .select('*', { count: 'exact', head: true });
-        
-        const { count: customersCount } = await supabase
-          .from('customers')
-          .select('*', { count: 'exact', head: true });
+        const db = await getMobileDatabase();
+        const [prodList, custList, dayBook] = await Promise.all([
+          db.listProducts(company.id),
+          db.listCustomers(company.id),
+          db.getDayBook(company.id, new Date().toISOString().split('T')[0], new Date().toISOString().split('T')[0]),
+        ]);
 
-        const { data: prodData } = await supabase
-          .from('products')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .limit(5);
-
-        if (itemsCount !== null) setTotalItems(itemsCount);
-        if (customersCount !== null) setTotalCustomers(customersCount);
-        if (prodData) setProducts(prodData);
+        const salesToday = dayBook.filter((v) => v.voucher_type === 'sale');
+        setTotalItems(prodList.length);
+        setTotalCustomers(custList.length);
+        setProducts(prodList.slice(0, 5).map((p) => ({ ...p, unit: p.unit_symbol })));
+        setBillsCount(salesToday.length);
+        setTodaySales(salesToday.reduce((sum, v) => sum + Number(v.debit || 0), 0));
       } catch (err) {
         console.error('Failed to load dashboard data', err);
       } finally {
@@ -76,8 +73,8 @@ export const DashboardScreen: React.FC<DashboardProps> = ({ onNavigate, onMenuPr
               {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' })}
             </Text>
           </View>
-          <TouchableOpacity style={styles.profileBtn}>
-            <Feather name="bell" size={20} color="#64748b" />
+          <TouchableOpacity style={styles.profileBtn} onPress={() => onNavigate('analytics')}>
+            <Feather name="bar-chart-2" size={20} color="#64748b" />
           </TouchableOpacity>
         </View>
 

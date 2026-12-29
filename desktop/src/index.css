@@ -692,3 +692,30 @@ html, body {
 .ac-option.active .ac-sub {
   color: #3a2a00;
 }
+
+/* ============================================================
+   PRINT STYLESHEET (Windows & macOS WebView print)
+   ============================================================ */
+@media print {
+  .tp-topbar,
+  .tp-subribbon,
+  .tp-fbar,
+  .tp-bottombar,
+  .tp-bottom-bar,
+  .voucher-actions,
+  .tp-modal-footer,
+  button {
+    display: none !important;
+  }
+  body,
+  html,
+  #root {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+  .tp-modal-overlay {
+    position: static !important;
+    background: none !important;
+  }
+}

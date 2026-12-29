@@ -52,6 +52,7 @@ export default function AnalyticsPage() {
   const [activeTab, setActiveTab] = useState<AnalyticsTab>('overview');
   const [year, setYear] = useState(currentYear);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [monthlyItems, setMonthlyItems] = useState<MonthlyItem[]>([]);
   const [categories, setCategories] = useState<CategoryData[]>([]);
@@ -64,6 +65,7 @@ export default function AnalyticsPage() {
   useEffect(() => {
     async function loadAll() {
       setLoading(true);
+      setLoadError(null);
       try {
         if (!company) return;
         const [mi, cat, geo, cust] = await Promise.all([
@@ -76,8 +78,17 @@ export default function AnalyticsPage() {
         setCategories(cat);
         setGeography(geo);
         setCustomers(cust);
-      } catch (err) {
-        console.error('Analytics load error:', err);
+      } catch (err: any) {
+        const isAuthError = err?.code === '42501';
+        setLoadError(
+          isAuthError
+            ? 'Unable to access cloud analytics. Please verify your Supabase connection settings.'
+            : 'Unable to load analytics from the cloud right now. Please check your connection and try again.'
+        );
+        setMonthlyItems([]);
+        setCategories([]);
+        setGeography([]);
+        setCustomers([]);
       } finally {
         setLoading(false);
       }
@@ -173,6 +184,20 @@ export default function AnalyticsPage() {
 
       {/* Content */}
       <div style={{ flex: 1, overflow: 'auto', background: '#ffffff', border: '1px solid #cadfe8', padding: 16 }}>
+        {loadError && (
+          <div style={{
+            background: '#fef2f2',
+            border: '1px solid #fecaca',
+            color: '#991b1b',
+            padding: '10px 14px',
+            borderRadius: 4,
+            fontSize: 12,
+            fontWeight: 600,
+            marginBottom: 12,
+          }}>
+            {loadError}
+          </div>
+        )}
         {activeTab === 'overview' && (
           <div>
             {/* Summary Cards */}

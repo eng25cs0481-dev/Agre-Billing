@@ -7,18 +7,28 @@ import { formatDateLong } from '@agre/shared/utils/date';
 import type { PaymentMode } from '@agre/shared/types';
 import Autocomplete, { type AutocompleteOption } from '../../components/Autocomplete';
 import { useMasters } from '../../stores/mastersStore';
+import { useAppStore } from '../../stores/appStore';
+import { api } from '../../services/api';
 
 export default function ReceiptVoucherPage() {
   const navigate = useNavigate();
+  const company = useAppStore((s) => s.company);
+  const currentDate = useAppStore((s) => s.currentDate);
   const { customers } = useMasters();
-  const [voucherNo, setVoucherNo] = useState('RCP-0001');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [voucherNo, setVoucherNo] = useState('');
+  const [date, setDate] = useState(currentDate || new Date().toISOString().split('T')[0]);
   const [customerName, setCustomerName] = useState('');
   const [amount, setAmount] = useState<number | ''>('');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('cash');
   const [refNumber, setRefNumber] = useState('');
   const [narration, setNarration] = useState('');
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  React.useEffect(() => {
+    if (!company?.id) return;
+    api.getLatestVoucherNumber(company.id, 'RCT/').then(setVoucherNo).catch(() => setVoucherNo('RCT/000001'));
+  }, [company?.id]);
 
   const customerOptions = useMemo<AutocompleteOption[]>(
     () =>
@@ -33,10 +43,40 @@ export default function ReceiptVoucherPage() {
     [customers]
   );
 
-  const handleSave = () => {
-    if (!amount || amount <= 0) return;
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+  const handleSave = async () => {
+    if (saving || !amount || amount <= 0) return;
+    if (!company?.id) {
+      alert('Please select a company before saving.');
+      return;
+    }
+    setSaving(true);
+    const matchedCustomer = customers.find((c) => c.name === customerName);
+    try {
+      const result = await api.createVoucher({
+        company_id: company.id,
+        voucher_type: 'receipt',
+        voucher_number: voucherNo || undefined,
+        date: date || useAppStore.getState().currentDate,
+        party_id: matchedCustomer?.id,
+        party_type: 'customer',
+        party_name: customerName || 'Customer',
+        reference_number: refNumber || undefined,
+        narration,
+        payment_mode: paymentMode,
+        amount: Number(amount),
+      });
+      setVoucherNo(result.voucher_number);
+      setSaved(true);
+      setAmount('');
+      setRefNumber('');
+      setNarration('');
+      api.getLatestVoucherNumber(company.id, 'RCT/').then(setVoucherNo).catch(() => {});
+      setTimeout(() => setSaved(false), 2000);
+    } catch (err) {
+      alert('Failed to save receipt voucher: ' + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      setSaving(false);
+    }
   };
 
   useKeyboardShortcuts([
@@ -62,7 +102,13 @@ export default function ReceiptVoucherPage() {
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           {saved && <span style={{ color: '#15803d', fontWeight: 'bold', fontSize: 12 }}>✓ Receipt Saved</span>}
-          <span style={{ fontWeight: 600, fontSize: 12, color: '#1e293b' }}>{formatDateLong(new Date().toISOString())}</span>
+          <input
+            type="date"
+            className="tp-party-input"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            style={{ width: 135 }}
+          />
         </div>
       </div>
 
@@ -79,9 +125,9 @@ export default function ReceiptVoucherPage() {
             style={{ fontWeight: 'bold', width: 220 }}
           >
             <option value="cash">Cash in Hand</option>
-            <option value="bank_transfer">Bank Current Account</option>
+            <option value="bank">Bank Current Account</option>
             <option value="upi">UPI / QR Code</option>
-            <option value="credit">Other Account</option>
+            <option value="card">Card</option>
           </select>
         </div>
 
@@ -161,8 +207,8 @@ export default function ReceiptVoucherPage() {
 
       <div className="tp-bottom-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 12px' }}>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button data-save="true" className="tp-btn primary" onClick={handleSave} disabled={!amount || amount <= 0}>
-            Save Receipt ({MOD_KEY}+A)
+          <button data-save="true" className="tp-btn primary" onClick={handleSave} disabled={saving || !amount || amount <= 0}>
+            {saving ? 'Saving...' : `Save Receipt (${MOD_KEY}+A)`}
           </button>
           <button className="tp-btn" onClick={() => window.print()}>
             <Printer size={12} style={{ marginRight: 4 }} /> Print Receipt

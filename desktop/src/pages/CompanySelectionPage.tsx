@@ -12,6 +12,8 @@ export const CompanySelectionPage: React.FC = () => {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   useKeyboardShortcuts([
     {
@@ -59,16 +61,18 @@ export const CompanySelectionPage: React.FC = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || creating) return;
+    setCreateError(null);
+    setCreating(true);
 
     try {
       const newComp = await api.createCompany({
-        name,
-        address,
-        city,
-        state,
-        email,
-        phone,
+        name: name.trim(),
+        address: address.trim(),
+        city: city.trim(),
+        state: state.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
         books_beginning_date: yearStart,
         currency_code: 'INR',
         currency_symbol: '₹',
@@ -78,8 +82,11 @@ export const CompanySelectionPage: React.FC = () => {
       setCompany(newComp);
       navigate('/');
     } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
       console.error('Failed to create company:', err);
-      alert('Failed to create company');
+      setCreateError(msg || 'Failed to create company');
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -161,19 +168,34 @@ export const CompanySelectionPage: React.FC = () => {
                 />
               </div>
 
+              {createError && (
+                <div style={{
+                  marginTop: '12px',
+                  padding: '8px 10px',
+                  background: '#fef2f2',
+                  border: '1px solid #fecaca',
+                  color: '#991b1b',
+                  fontSize: '11.5px',
+                  borderRadius: '3px',
+                }}>
+                  {createError}
+                </div>
+              )}
+
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '24px', borderTop: '1px solid #cadfe8', paddingTop: '16px' }}>
                 <button
                   type="button"
-                  onClick={() => setShowCreate(false)}
+                  onClick={() => { setShowCreate(false); setCreateError(null); }}
                   className="tp-btn"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
+                  disabled={creating}
                   className="tp-btn primary"
                 >
-                  Create & Login
+                  {creating ? 'Creating...' : 'Create Company'}
                 </button>
               </div>
             </form>

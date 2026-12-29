@@ -1,35 +1,53 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TextInput,
   ScrollView,
-  TouchableOpacity,
+  ActivityIndicator,
 } from 'react-native';
 import { formatCurrency } from '@agre/shared';
-
-interface CustomerItem {
-  id: string;
-  name: string;
-  code: string;
-  phone: string;
-  city: string;
-  outstanding: number;
-}
-
-const DEMO_CUSTOMERS: CustomerItem[] = [];
+import type { CustomerWithBalance } from '@agre/shared/types';
+import { getMobileDatabase } from '../db';
+import { useAppStore } from '../stores/appStore';
 
 export const CustomersScreen: React.FC = () => {
+  const company = useAppStore((s) => s.company);
   const [search, setSearch] = useState('');
+  const [customers, setCustomers] = useState<CustomerWithBalance[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const filtered = DEMO_CUSTOMERS.filter((c) =>
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      if (!company?.id) {
+        setLoading(false);
+        return;
+      }
+      try {
+        const db = await getMobileDatabase();
+        const rows = await db.listCustomers(company.id);
+        if (active) setCustomers(rows);
+      } catch (err) {
+        console.error('Failed to load customers from SQLite:', err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, [company?.id]);
+
+  const filtered = customers.filter((c) =>
     c.name.toLowerCase().includes(search.toLowerCase()) ||
-    c.phone.includes(search) ||
-    c.city.toLowerCase().includes(search.toLowerCase())
+    (c.phone || '').includes(search) ||
+    (c.city || '').toLowerCase().includes(search.toLowerCase())
   );
 
-  const totalOutstanding = DEMO_CUSTOMERS.reduce((s, c) => s + c.outstanding, 0);
+  const totalOutstanding = customers.reduce((s, c) => s + (c.outstanding_balance || 0), 0);
 
   return (
     <View style={styles.container}>
@@ -57,21 +75,25 @@ export const CustomersScreen: React.FC = () => {
 
       {/* List */}
       <ScrollView style={styles.list}>
-        {filtered.map((item) => (
-          <View key={item.id} style={styles.customerCard}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.customerName}>{item.name}</Text>
-              <Text style={styles.customerDetails}>{item.phone} • {item.city} ({item.code})</Text>
-            </View>
+        {loading ? (
+          <ActivityIndicator size="large" color="#ffab40" style={{ marginTop: 24 }} />
+        ) : (
+          filtered.map((item) => (
+            <View key={item.id} style={styles.customerCard}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.customerName}>{item.name}</Text>
+                <Text style={styles.customerDetails}>{item.phone || '—'} • {item.city || '—'} ({item.code || '—'})</Text>
+              </View>
 
-            <View style={{ alignItems: 'flex-end' }}>
-              <Text style={styles.dueLabel}>DUE BALANCE</Text>
-              <Text style={[styles.dueAmount, item.outstanding > 0 ? styles.duePositive : styles.dueZero]}>
-                {formatCurrency(item.outstanding)}
-              </Text>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={styles.dueLabel}>DUE BALANCE</Text>
+                <Text style={[styles.dueAmount, item.outstanding_balance > 0 ? styles.duePositive : styles.dueZero]}>
+                  {formatCurrency(item.outstanding_balance || 0)}
+                </Text>
+              </View>
             </View>
-          </View>
-        ))}
+          ))
+        )}
       </ScrollView>
     </View>
   );

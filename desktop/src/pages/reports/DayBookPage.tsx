@@ -11,13 +11,22 @@ export default function DayBookPage() {
   const company = useAppStore(s => s.company);
   const [entries, setEntries] = useState<DayBookEntry[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [dateFilter] = useState(new Date().toISOString().split('T')[0]);
+  const currentDate = useAppStore((s) => s.currentDate);
+  const [dateFilter, setDateFilter] = useState(currentDate || new Date().toISOString().split('T')[0]);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!company) return;
-    api.getDayBook(company.id, dateFilter, dateFilter).then((data) => {
-      setEntries(data);
-    });
+    setErrorMsg(null);
+    api
+      .getDayBook(company.id, dateFilter, dateFilter)
+      .then((data) => {
+        setEntries(data);
+        setSelectedIndex(0);
+      })
+      .catch((err) => {
+        setErrorMsg(err instanceof Error ? err.message : 'Unable to load Day Book.');
+      });
   }, [dateFilter, company]);
 
   const totalDebit = entries.reduce((sum, r) => sum + r.debit, 0);
@@ -41,13 +50,27 @@ export default function DayBookPage() {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       {/* Top Filter */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-        <span style={{ fontSize: 13, fontWeight: 'bold', color: '#0c3c78' }}>
-          Day Book ({dateFilter})
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span style={{ fontSize: 13, fontWeight: 'bold', color: '#0c3c78' }}>
+            Day Book
+          </span>
+          <input
+            type="date"
+            className="tp-party-input"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            style={{ width: 135 }}
+          />
+        </div>
         <span style={{ fontSize: 11, color: '#4b5563' }}>
           Total Vouchers: {entries.length}
         </span>
       </div>
+      {errorMsg && (
+        <div style={{ padding: '6px 10px', marginBottom: 6, background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: 11.5 }}>
+          {errorMsg}
+        </div>
+      )}
 
       {/* Main Table */}
       <div className="tp-table-wrap" style={{ flex: 1 }}>

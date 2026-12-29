@@ -12,12 +12,20 @@ export default function OutstandingPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!company) return;
-    Promise.all([api.getCustomers(company.id), api.getSuppliers(company.id)]).then(([c, s]) => {
-      setReceivables(c.filter((item) => item.outstanding_balance > 0));
-      setPayables(s.filter((item) => item.outstanding_balance > 0));
+    if (!company) {
       setLoading(false);
-    });
+      return;
+    }
+    Promise.all([api.getCustomers(company.id), api.getSuppliers(company.id)])
+      .then(([c, s]) => {
+        setReceivables(c.filter((item) => item.outstanding_balance > 0));
+        setPayables(s.filter((item) => item.outstanding_balance > 0));
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error('Failed to load outstanding balances:', err);
+        setLoading(false);
+      });
   }, [company]);
 
   const totalReceivable = receivables.reduce((s, r) => s + (r.outstanding_balance || 0), 0);

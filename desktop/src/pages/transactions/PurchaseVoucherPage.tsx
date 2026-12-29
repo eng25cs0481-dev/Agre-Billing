@@ -8,6 +8,8 @@ import { formatDateLong } from '@agre/shared/utils/date';
 import type { VoucherItemInput, PaymentMode } from '@agre/shared/types';
 import Autocomplete, { type AutocompleteOption } from '../../components/Autocomplete';
 import { useMasters } from '../../stores/mastersStore';
+import { useAppStore } from '../../stores/appStore';
+import { api } from '../../services/api';
 
 interface CartItem extends VoucherItemInput {
   _key: string;
@@ -16,14 +18,15 @@ interface CartItem extends VoucherItemInput {
 
 export default function PurchaseVoucherPage() {
   const navigate = useNavigate();
+  const company = useAppStore((s) => s.company);
   const { suppliers, products } = useMasters();
 
-  const [voucherNo, setVoucherNo] = useState('PUR-0001');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const currentDate = useAppStore((s) => s.currentDate);
+  const [voucherNo, setVoucherNo] = useState('');
+  const [date, setDate] = useState(currentDate || new Date().toISOString().split('T')[0]);
   const [supplierName, setSupplierName] = useState('');
   const [supplierAddress, setSupplierAddress] = useState('');
   const [supplierInvNo, setSupplierInvNo] = useState('');
-  const [supplierInvDate, setSupplierInvDate] = useState(new Date().toISOString().split('T')[0]);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('credit');
   const [narration, setNarration] = useState('');
   const [billDiscount, setBillDiscount] = useState(0);
@@ -31,7 +34,12 @@ export default function PurchaseVoucherPage() {
     { _key: '1', product_name: '', quantity: 1, rate: 0, discount_percent: 0, discount_amount: 0, unit: 'PCS' },
   ]);
   const [saved, setSaved] = useState(false);
-  const [showAcceptModal, setShowAcceptModal] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  React.useEffect(() => {
+    if (!company?.id) return;
+    api.getLatestVoucherNumber(company.id, 'PUR/').then(setVoucherNo).catch(() => setVoucherNo('PUR/000001'));
+  }, [company?.id]);
 
   const supplierInputRef = useRef<HTMLInputElement>(null);
 
@@ -94,19 +102,55 @@ export default function PurchaseVoucherPage() {
   const validItems = items.filter((i) => i.product_name && i.quantity > 0 && i.rate > 0);
   const totals = calculateBillTotals(validItems, billDiscount);
 
-  const handleSave = useCallback(() => {
-    if (validItems.length === 0) return;
-    setSaved(true);
-    setTimeout(() => {
-      setSaved(false);
-      setShowAcceptModal(false);
-    }, 1200);
-  }, [validItems]);
+  const handleSave = useCallback(async () => {
+    if (saving || validItems.length === 0) return;
+    if (!company?.id) {
+      alert('Please select a company before saving.');
+      return;
+    }
+    setSaving(true);
+    const matchedSupplier = suppliers.find((s) => s.name === supplierName);
+    try {
+      const result = await api.createVoucher({
+        company_id: company.id,
+        voucher_type: 'purchase',
+        voucher_number: voucherNo || undefined,
+        date: date || useAppStore.getState().currentDate,
+        reference_number: supplierInvNo || undefined,
+        party_id: matchedSupplier?.id,
+        party_type: 'supplier',
+        party_name: supplierName || 'Cash Purchase',
+        narration,
+        payment_mode: paymentMode,
+        discount_amount: billDiscount,
+        items: validItems.map((i) => {
+          const prod = products.find((p) => p.name === i.product_name);
+          return {
+            ...i,
+            product_id: prod?.id,
+            unit_name: i.unit,
+          };
+        }),
+      });
+      setVoucherNo(result.voucher_number);
+      setSaved(true);
+      setItems([{ _key: String(Date.now()), product_name: '', quantity: 1, rate: 0, discount_percent: 0, discount_amount: 0, unit: 'PCS' }]);
+      setBillDiscount(0);
+      setSupplierInvNo('');
+      setNarration('');
+      api.getLatestVoucherNumber(company.id, 'PUR/').then(setVoucherNo).catch(() => {});
+      setTimeout(() => setSaved(false), 1800);
+    } catch (err) {
+      alert('Failed to save purchase voucher: ' + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      setSaving(false);
+    }
+  }, [saving, validItems, company, suppliers, supplierName, voucherNo, date, supplierInvNo, narration, paymentMode, billDiscount, products]);
 
   useKeyboardShortcuts([
     { key: 's', ctrl: true, action: handleSave, description: 'Save' },
     { key: 'a', ctrl: true, action: handleSave, description: 'Accept' },
-    { key: 'Escape', action: () => (showAcceptModal ? setShowAcceptModal(false) : navigate('/')), description: 'Back' },
+    { key: 'Escape', action: () => navigate('/'), description: 'Back' },
   ]);
 
   return (
@@ -152,8 +196,8 @@ export default function PurchaseVoucherPage() {
           <input
             type="date"
             className="tp-party-input"
-            value={supplierInvDate}
-            onChange={(e) => setSupplierInvDate(e.target.value)}
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
             style={{ width: 140 }}
           />
         </div>
@@ -187,7 +231,7 @@ export default function PurchaseVoucherPage() {
           >
             <option value="credit">Credit</option>
             <option value="cash">Cash</option>
-            <option value="bank_transfer">Bank Transfer</option>
+            <option value="bank">Bank Transfer</option>
             <option value="upi">UPI / Online</option>
           </select>
         </div>
@@ -333,6 +377,17 @@ export default function PurchaseVoucherPage() {
               <span style={{ fontFamily: 'var(--font-mono)' }}>- {formatCurrency(totals.itemDiscountTotal)}</span>
             </div>
           )}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5, marginBottom: 4 }}>
+            <span style={{ color: '#475569' }}>Bill Discount</span>
+            <input
+              type="number"
+              min="0"
+              className="tp-party-input"
+              style={{ width: 80, textAlign: 'right', padding: '1px 4px' }}
+              value={billDiscount || ''}
+              onChange={(e) => setBillDiscount(Math.max(0, parseFloat(e.target.value) || 0))}
+            />
+          </div>
           <div className="tp-grand-total" style={{ borderTop: '2px solid #0c3c78', paddingTop: 4, marginTop: 4 }}>
             <span style={{ fontSize: 13, fontWeight: 800, color: '#0c3c78' }}>TOTAL PURCHASE</span>
             <span style={{ fontSize: 14, fontWeight: 800, color: '#0c3c78', fontFamily: 'var(--font-mono)' }}>
@@ -345,8 +400,8 @@ export default function PurchaseVoucherPage() {
       {/* Bottom Action Ribbon */}
       <div className="tp-bottom-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 12px' }}>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button data-save="true" className="tp-btn primary" onClick={handleSave} disabled={validItems.length === 0}>
-            Save Purchase ({MOD_KEY}+A)
+          <button data-save="true" className="tp-btn primary" onClick={handleSave} disabled={saving || validItems.length === 0}>
+            {saving ? 'Saving...' : `Save Purchase (${MOD_KEY}+A)`}
           </button>
           <button className="tp-btn" onClick={() => window.print()}>
             <Printer size={12} style={{ marginRight: 4 }} /> Print Voucher
@@ -358,24 +413,6 @@ export default function PurchaseVoucherPage() {
           </button>
         </div>
       </div>
-
-      {/* TallyPrime Accept Dialog */}
-      {showAcceptModal && (
-        <div className="tp-accept-overlay">
-          <div className="tp-accept-box">
-            <h3 style={{ fontSize: 13, fontWeight: 'bold', color: '#0c3c78', marginBottom: 8 }}>Accept?</h3>
-            <p style={{ fontSize: 11.5, color: '#334155', marginBottom: 12 }}>Save Purchase Voucher {voucherNo} for {formatCurrency(totals.grandTotal)}?</p>
-            <div style={{ display: 'flex', justifyContent: 'center', gap: 12 }}>
-              <button className="tp-btn primary" onClick={handleSave} autoFocus>
-                Yes (Enter)
-              </button>
-              <button className="tp-btn" onClick={() => setShowAcceptModal(false)}>
-                No (Esc)
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

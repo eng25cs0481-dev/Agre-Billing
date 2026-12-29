@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useKeyboardShortcuts, MOD_KEY } from '../../hooks/useKeyboardShortcuts';
-import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { api } from '../../services/api';
+import { useAppStore } from '../../stores/appStore';
 
 export default function CustomerFormPage() {
   const navigate = useNavigate();
+  const company = useAppStore((s) => s.company);
   const { id } = useParams<{ id?: string }>();
   const isEditing = Boolean(id && id !== 'new');
 
@@ -23,8 +25,8 @@ export default function CustomerFormPage() {
   const [savedMessage, setSavedMessage] = useState(false);
 
   useEffect(() => {
-    if (isEditing && id && isSupabaseConfigured()) {
-      supabase.from('customers').select('*').eq('id', id).single().then(({ data }) => {
+    if (isEditing && id) {
+      api.getCustomerById(id).then((data) => {
         if (data) {
           setName(data.name || '');
           setCode(data.code || '');
@@ -32,7 +34,7 @@ export default function CustomerFormPage() {
           setEmail(data.email || '');
           setAddress(data.address || '');
           setCity(data.city || '');
-          setDistrict(data.district || '');
+          setDistrict((data as any).district || '');
           setState(data.state || 'Maharashtra');
           setCreditLimit(data.credit_limit ?? '');
           setOpeningBalance(data.opening_balance ?? '');
@@ -43,6 +45,7 @@ export default function CustomerFormPage() {
   }, [id, isEditing]);
 
   const handleSave = async () => {
+    if (saving) return;
     if (!name.trim()) {
       alert('Please enter Customer Name');
       return;
@@ -60,45 +63,33 @@ export default function CustomerFormPage() {
       return;
     }
 
+    if (!company?.id) {
+      alert('Please select a company first.');
+      return;
+    }
+
     setSaving(true);
 
     try {
-      if (isSupabaseConfigured()) {
-        const payload = {
-          name: name.trim(),
-          code: code.trim() || undefined,
-          phone: phone.trim() || undefined,
-          email: email.trim() || undefined,
-          address: address.trim() || undefined,
-          city: city.trim(),
-          district: district.trim(),
-          state: state.trim(),
-          credit_limit: Number(creditLimit) || 0,
-          opening_balance: Number(openingBalance) || 0,
-          is_active: true,
-          updated_at: new Date().toISOString(),
-        };
-
-        let resultError;
-        if (isEditing && id) {
-          const { error } = await supabase.from('customers').update(payload).eq('id', id);
-          resultError = error;
-        } else {
-          const { error } = await supabase.from('customers').insert([payload]);
-          resultError = error;
-        }
-
-        if (resultError) {
-          alert('Database Error: ' + resultError.message);
-          setSaving(false);
-          return;
-        }
-      }
+      await api.saveCustomer({
+        id: isEditing ? id : undefined,
+        company_id: company.id,
+        name: name.trim(),
+        code: code.trim() || undefined,
+        phone: phone.trim() || undefined,
+        email: email.trim() || undefined,
+        address: address.trim() || undefined,
+        city: city.trim(),
+        district: district.trim(),
+        state: state.trim(),
+        credit_limit: Number(creditLimit) || 0,
+        opening_balance: Number(openingBalance) || 0,
+      });
 
       setSavedMessage(true);
       setTimeout(() => {
         navigate('/masters/customers');
-      }, 700);
+      }, 400);
     } catch (err: any) {
       alert('Error saving customer: ' + err.message);
     } finally {

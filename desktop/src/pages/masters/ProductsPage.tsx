@@ -38,13 +38,36 @@ export default function ProductsPage() {
   const [products, setProducts] = useState<ProductWithStock[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (!company) return;
-    api.getProducts(company.id).then((data) => {
-      setProducts(data);
+  const loadProducts = () => {
+    if (!company) {
       setLoading(false);
-    });
+      return;
+    }
+    api
+      .getProducts(company.id)
+      .then((data) => {
+        setProducts(data);
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error('Failed to load products:', err);
+        setLoading(false);
+      });
+  };
+
+  useEffect(() => {
+    loadProducts();
   }, [company]);
+
+  const handleDelete = async (p: ProductWithStock) => {
+    if (!window.confirm(`Delete product "${p.name}"?`)) return;
+    try {
+      await api.deleteProduct(p.id);
+      loadProducts();
+    } catch (err) {
+      alert('Failed to delete product: ' + (err instanceof Error ? err.message : String(err)));
+    }
+  };
 
   return (
     <MasterListPage
@@ -55,6 +78,7 @@ export default function ProductsPage() {
       searchFields={['name', 'sku', 'category_name'] as any}
       onAdd={() => navigate('/masters/products/new')}
       onEdit={(p: ProductWithStock) => navigate(`/masters/products/${p.id}`)}
+      onDelete={handleDelete}
       addLabel="New Product"
     />
   );

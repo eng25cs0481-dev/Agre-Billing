@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "ea713449-0cbf-4825-8b34-72a03558ffe2"
+      }
+    },
+    "android": {
+      "package": "com.deveshagre.agrebilling"
+    }
+  }
+}

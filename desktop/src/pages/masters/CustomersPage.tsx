@@ -34,13 +34,36 @@ export default function CustomersPage() {
   const [customers, setCustomers] = useState<CustomerWithBalance[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (!company) return;
-    api.getCustomers(company.id).then((data) => {
-      setCustomers(data);
+  const loadCustomers = () => {
+    if (!company) {
       setLoading(false);
-    });
+      return;
+    }
+    api
+      .getCustomers(company.id)
+      .then((data) => {
+        setCustomers(data);
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error('Failed to load customers:', err);
+        setLoading(false);
+      });
+  };
+
+  useEffect(() => {
+    loadCustomers();
   }, [company]);
+
+  const handleDelete = async (c: CustomerWithBalance) => {
+    if (!window.confirm(`Delete customer "${c.name}"?`)) return;
+    try {
+      await api.deleteCustomer(c.id);
+      loadCustomers();
+    } catch (err) {
+      alert('Failed to delete customer: ' + (err instanceof Error ? err.message : String(err)));
+    }
+  };
 
   return (
     <MasterListPage
@@ -51,6 +74,7 @@ export default function CustomersPage() {
       searchFields={['name', 'code', 'phone', 'city'] as any}
       onAdd={() => navigate('/masters/customers/new')}
       onEdit={(c: CustomerWithBalance) => navigate(`/masters/customers/${c.id}`)}
+      onDelete={handleDelete}
       addLabel="New Customer"
     />
   );

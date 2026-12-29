@@ -13,7 +13,7 @@ import { formatCurrency, calculateBillTotals } from '@agre/shared';
 import type { VoucherItemInput, PaymentMode } from '@agre/shared';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { supabase } from '../lib/supabase';
+import { getMobileDatabase } from '../db';
 import { useAppStore } from '../stores/appStore';
 
 interface QuickSaleProps {
@@ -37,46 +37,27 @@ export const QuickSaleScreen: React.FC<QuickSaleProps> = ({ onBack, voucherType 
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('cash');
   const [cart, setCart] = useState<VoucherItemInput[]>([]);
   const [search, setSearch] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     async function loadProducts() {
-      if (!company) return;
+      if (!company) {
+        setLoading(false);
+        return;
+      }
       try {
-        const { data: productsData, error: productsError } = await supabase
-          .from('products')
-          .select('*')
-          .order('name');
-        if (productsError) throw productsError;
-        if (productsData) setProducts(productsData);
+        const db = await getMobileDatabase();
+        const productsData = await db.listProducts(company.id);
+        setProducts(productsData);
 
-        const partyTable = voucherType === 'purchase' ? 'suppliers' : 'customers';
-        const { data: partiesData, error: partiesError } = await supabase
-          .from(partyTable)
-          .select('*')
-          .order('name');
-        if (partiesError) console.error(`Error fetching ${partyTable}:`, partiesError);
-        if (partiesData) setParties(partiesData);
+        const partiesData =
+          voucherType === 'purchase'
+            ? await db.listSuppliers(company.id)
+            : await db.listCustomers(company.id);
+        setParties(partiesData);
 
-        // Fetch voucher number
-        const prefix = voucherType === 'purchase' ? 'PUR/' : 'SAL/';
-        const { data: voucherData } = await supabase
-          .from('vouchers')
-          .select('voucher_number')
-          .eq('company_id', company.id)
-          .ilike('voucher_number', `${prefix}%`)
-          .order('created_at', { ascending: false })
-          .limit(1);
-
-        let nextNo = `${prefix}000001`;
-        if (voucherData && voucherData.length > 0) {
-          const lastNumStr = voucherData[0].voucher_number.replace(prefix, '');
-          const lastNum = parseInt(lastNumStr, 10);
-          if (!isNaN(lastNum)) {
-            nextNo = `${prefix}${String(lastNum + 1).padStart(6, '0')}`;
-          }
-        }
-        setVoucherNo(nextNo);
-
+        const vType = voucherType === 'purchase' ? 'purchase' : 'sale';
+        setVoucherNo(await db.getNextVoucherNumberPreview(company.id, vType));
       } catch (err) {
         console.error('Error fetching data for sale screen:', err);
       } finally {
@@ -113,16 +94,44 @@ export const QuickSaleScreen: React.FC<QuickSaleProps> = ({ onBack, voucherType 
 
   const totals = calculateBillTotals(cart);
 
-  const handleCheckout = () => {
+  const handleCheckout = async () => {
+    if (saving) return;
     if (cart.length === 0) {
       Alert.alert('Cart is empty', 'Please add items before checkout.');
       return;
     }
-    Alert.alert(
-      `${voucherType === 'purchase' ? 'Purchase' : 'Sale'} Confirmed`,
-      `Total: ${formatCurrency(totals.grandTotal)}\nPayment: ${paymentMode.toUpperCase()}\nParty: ${customerName}`,
-      [{ text: 'OK', onPress: onBack }]
-    );
+    if (!company?.id) {
+      Alert.alert('No company selected', 'Please select a company first.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const db = await getMobileDatabase();
+      const matchedParty = parties.find((p) => p.name === customerName);
+      const result = await db.createVoucher({
+        company_id: company.id,
+        voucher_type: voucherType === 'purchase' ? 'purchase' : 'sale',
+        voucher_number: voucherNo || undefined,
+        date: new Date().toISOString().split('T')[0],
+        party_id: matchedParty?.id,
+        party_type: voucherType === 'purchase' ? 'supplier' : 'customer',
+        party_name: customerName || 'Walk-in Customer',
+        payment_mode: paymentMode,
+        items: cart.map((i) => {
+          const prod = products.find((p) => p.name === i.product_name);
+          return { ...i, product_id: prod?.id };
+        }),
+      });
+      Alert.alert(
+        `${voucherType === 'purchase' ? 'Purchase' : 'Sale'} Saved`,
+        `Voucher: ${result.voucher_number}\nTotal: ${formatCurrency(result.total_amount)}\nPayment: ${paymentMode.toUpperCase()}\nParty: ${customerName}`,
+        [{ text: 'OK', onPress: onBack }]
+      );
+    } catch (err) {
+      Alert.alert('Save Failed', err instanceof Error ? err.message : 'Could not save voucher.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const filteredProducts = products.filter((p) =>
@@ -265,9 +274,15 @@ export const QuickSaleScreen: React.FC<QuickSaleProps> = ({ onBack, voucherType 
           <Text style={styles.totalLabel}>TOTAL AMOUNT</Text>
           <Text style={styles.totalValue}>{formatCurrency(totals.grandTotal)}</Text>
         </View>
-        <TouchableOpacity style={styles.checkoutBtn} onPress={handleCheckout}>
+        <TouchableOpacity
+          style={[styles.checkoutBtn, (saving || cart.length === 0) && { opacity: 0.6 }]}
+          onPress={handleCheckout}
+          disabled={saving || cart.length === 0}
+        >
           <Text style={styles.checkoutText}>
-            {voucherType === 'purchase' ? 'RECORD PURCHASE' : 'CONFIRM & BILL'} ({formatCurrency(totals.grandTotal)})
+            {saving
+              ? 'SAVING...'
+              : `${voucherType === 'purchase' ? 'RECORD PURCHASE' : 'CONFIRM & BILL'} (${formatCurrency(totals.grandTotal)})`}
           </Text>
         </TouchableOpacity>
       </View>

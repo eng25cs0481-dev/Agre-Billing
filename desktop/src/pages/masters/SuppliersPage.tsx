@@ -32,13 +32,36 @@ export default function SuppliersPage() {
   const [suppliers, setSuppliers] = useState<SupplierWithBalance[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (!company) return;
-    api.getSuppliers(company.id).then((data) => {
-      setSuppliers(data);
+  const loadSuppliers = () => {
+    if (!company) {
       setLoading(false);
-    });
+      return;
+    }
+    api
+      .getSuppliers(company.id)
+      .then((data) => {
+        setSuppliers(data);
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error('Failed to load suppliers:', err);
+        setLoading(false);
+      });
+  };
+
+  useEffect(() => {
+    loadSuppliers();
   }, [company]);
+
+  const handleDelete = async (s: SupplierWithBalance) => {
+    if (!window.confirm(`Delete supplier "${s.name}"?`)) return;
+    try {
+      await api.deleteSupplier(s.id);
+      loadSuppliers();
+    } catch (err) {
+      alert('Failed to delete supplier: ' + (err instanceof Error ? err.message : String(err)));
+    }
+  };
 
   return (
     <MasterListPage
@@ -49,6 +72,7 @@ export default function SuppliersPage() {
       searchFields={['name', 'code', 'phone', 'city'] as any}
       onAdd={() => navigate('/masters/suppliers/new')}
       onEdit={(s: SupplierWithBalance) => navigate(`/masters/suppliers/${s.id}`)}
+      onDelete={handleDelete}
       addLabel="New Supplier"
     />
   );

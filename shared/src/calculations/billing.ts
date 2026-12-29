@@ -13,12 +13,15 @@ export function calculateLineAmount(
   discountPercent: number = 0,
   discountAmount: number = 0
 ): { amount: number; discount: number } {
-  const gross = round2(quantity * rate);
+  const safeQty = Math.max(0, Number(quantity) || 0);
+  const safeRate = Math.max(0, Number(rate) || 0);
+  const gross = round2(safeQty * safeRate);
 
-  let discount = discountAmount;
-  if (discountPercent > 0 && discountAmount === 0) {
-    discount = round2(gross * discountPercent / 100);
+  let discount = Math.max(0, round2(Number(discountAmount) || 0));
+  if (discountPercent > 0 && discount === 0) {
+    discount = round2((gross * Math.min(100, discountPercent)) / 100);
   }
+  discount = Math.min(gross, discount);
 
   const amount = round2(gross - discount);
 
@@ -26,7 +29,7 @@ export function calculateLineAmount(
 }
 
 /**
- * Calculate bill totals from line items
+ * Calculate bill totals from line items using per-line rounded arithmetic.
  */
 export function calculateBillTotals(
   items: VoucherItemInput[],
@@ -44,10 +47,10 @@ export function calculateBillTotals(
     amount: number;
   }>;
 } {
-  let subtotal = 0;
-  let itemDiscountTotal = 0;
+  let subtotalPaise = 0;
+  let itemDiscountPaise = 0;
 
-  const itemResults = items.map(item => {
+  const itemResults = items.map((item) => {
     const { amount, discount } = calculateLineAmount(
       item.quantity,
       item.rate,
@@ -55,8 +58,8 @@ export function calculateBillTotals(
       item.discount_amount ?? 0
     );
 
-    subtotal += amount;
-    itemDiscountTotal += discount;
+    subtotalPaise += Math.round(amount * 100);
+    itemDiscountPaise += Math.round(discount * 100);
 
     return {
       quantity: item.quantity,
@@ -67,12 +70,15 @@ export function calculateBillTotals(
     };
   });
 
-  const billDiscount = round2(billDiscountAmount);
-  const grandTotal = round2(Math.max(0, subtotal - billDiscount));
+  const subtotal = subtotalPaise / 100;
+  const rawBillDiscount = Math.max(0, round2(Number(billDiscountAmount) || 0));
+  const billDiscountPaise = Math.min(subtotalPaise, Math.round(rawBillDiscount * 100));
+  const billDiscount = billDiscountPaise / 100;
+  const grandTotal = Math.max(0, subtotalPaise - billDiscountPaise) / 100;
 
   return {
-    subtotal: round2(subtotal),
-    itemDiscountTotal: round2(itemDiscountTotal),
+    subtotal,
+    itemDiscountTotal: itemDiscountPaise / 100,
     billDiscount,
     grandTotal,
     itemResults,
@@ -92,20 +98,22 @@ export function calculateGrossProfit(
 }
 
 // ============================================================
-// Rounding Utilities
+// Rounding Utilities (symmetric half-away-from-zero)
 // ============================================================
 
 /**
- * Round to 2 decimal places (currency)
+ * Round to 2 decimal places (currency) symmetrically for positive and negative values.
  */
 export function round2(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+  const sign = value < 0 ? -1 : 1;
+  return (sign * Math.round(Math.abs(value) * 100 + 1e-9)) / 100;
 }
 
 /**
- * Round to N decimal places
+ * Round to N decimal places symmetrically.
  */
 export function roundN(value: number, decimals: number): number {
   const factor = Math.pow(10, decimals);
-  return Math.round((value + Number.EPSILON) * factor) / factor;
+  const sign = value < 0 ? -1 : 1;
+  return (sign * Math.round(Math.abs(value) * factor + 1e-9)) / factor;
 }

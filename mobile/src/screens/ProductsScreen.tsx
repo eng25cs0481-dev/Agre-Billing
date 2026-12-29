@@ -11,7 +11,7 @@ import {
   Alert,
 } from 'react-native';
 import { formatCurrency } from '@agre/shared';
-import { supabase } from '../lib/supabase';
+import { getMobileDatabase } from '../db';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppStore } from '../stores/appStore';
@@ -46,15 +46,14 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = ({ onMenuPress }) =
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const fetchProducts = async () => {
-    if (!company) return;
+    if (!company) {
+      setLoading(false);
+      return;
+    }
     try {
-      const { data, error } = await supabase
-        .from('products')
-        .select('*')
-        .order('name');
-      
-      if (error) throw error;
-      if (data) setProducts(data);
+      const db = await getMobileDatabase();
+      const data = await db.listProducts(company.id);
+      setProducts(data.map((p) => ({ ...p, category: p.category_name, unit: p.unit_symbol })));
     } catch (err) {
       console.error('Error fetching products:', err);
     } finally {
@@ -71,26 +70,30 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = ({ onMenuPress }) =
       Alert.alert('Error', 'Product Name and Retail Price are required.');
       return;
     }
-    
+    if (!company?.id) {
+      Alert.alert('Error', 'Please select a company first.');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      const { error } = await supabase.from('products').insert([{
-        name: newProductName,
-        category: newProductCategory || 'General',
-        current_stock: parseInt(newProductStock, 10) || 0,
-        unit: 'pcs',
+      const db = await getMobileDatabase();
+      await db.saveProduct({
+        company_id: company.id,
+        name: newProductName.trim(),
+        category_name: newProductCategory.trim() || 'General',
+        unit_name: 'Pieces',
+        unit_symbol: 'pcs',
         cost_price: parseFloat(newCostPrice) || 0,
         selling_price: parseFloat(newRetailPrice) || 0,
-        wholesale_price: parseFloat(newWholesalePrice) || 0,
-        special_price: parseFloat(newSpecialPrice) || 0,
-        company_id: company?.id
-      }]);
-      
-      if (error) throw error;
-      
-      Alert.alert('Success', 'Product added successfully!');
+        wholesale_price: parseFloat(newWholesalePrice) || undefined,
+        special_price: parseFloat(newSpecialPrice) || undefined,
+        opening_stock: parseFloat(newProductStock) || 0,
+      });
+
+      Alert.alert('Success', 'Product saved locally and queued for sync!');
       setAddModalVisible(false);
-      
+
       // Reset form
       setNewProductName('');
       setNewProductCategory('');
@@ -99,12 +102,12 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = ({ onMenuPress }) =
       setNewRetailPrice('');
       setNewWholesalePrice('');
       setNewSpecialPrice('');
-      
+
       // Refresh list
       fetchProducts();
     } catch (err) {
       console.error('Error adding product:', err);
-      Alert.alert('Error', 'Could not add product. Make sure special_price column exists in the database.');
+      Alert.alert('Error', err instanceof Error ? err.message : 'Could not save product.');
     } finally {
       setIsSubmitting(false);
     }

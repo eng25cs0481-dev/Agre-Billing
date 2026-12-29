@@ -31,6 +31,7 @@ export default function SaleVoucherPage() {
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [showOrderQueue, setShowOrderQueue] = useState(false);
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
 
@@ -128,28 +129,60 @@ export default function SaleVoucherPage() {
   const validItems = items.filter((i) => i.product_name && i.quantity > 0 && i.rate > 0);
   const totals = calculateBillTotals(validItems, billDiscount);
 
-  const handleSave = useCallback(() => {
-    if (validItems.length === 0) return;
-    setSaved(true);
-    
-    // If it came from an order, remove it from the queue
-    if (activeOrderId) {
-      removeOrder(activeOrderId);
-      setActiveOrderId(null);
+  const handleSave = useCallback(async () => {
+    if (saving || validItems.length === 0) return;
+    if (!company?.id) {
+      alert('Please select a company before saving.');
+      return;
     }
-    
-    setTimeout(() => {
-      setSaved(false);
-      setShowPrintModal(true);
-    }, 500);
-  }, [validItems, activeOrderId, removeOrder]);
+    const matchedCustomer = customers.find((c) => c.name === partyName);
+    setSaving(true);
+    try {
+      const result = await api.createVoucher({
+        company_id: company.id,
+        voucher_type: 'sale',
+        voucher_number: voucherNo,
+        date: useAppStore.getState().currentDate,
+        party_id: matchedCustomer?.id,
+        party_type: 'customer',
+        party_name: partyName || 'Walk-in Customer',
+        narration,
+        payment_mode: paymentMode,
+        discount_amount: billDiscount,
+        items: validItems.map((i) => {
+          const prod = products.find((p) => p.name === i.product_name);
+          return {
+            ...i,
+            product_id: prod?.id,
+            unit_name: i.unit,
+          };
+        }),
+      });
+      setVoucherNo(result.voucher_number);
+      setSaved(true);
+
+      if (activeOrderId) {
+        removeOrder(activeOrderId);
+        setActiveOrderId(null);
+      }
+
+      setTimeout(() => {
+        setSaved(false);
+        setShowPrintModal(true);
+      }, 400);
+    } catch (err) {
+      alert('Failed to save sale invoice: ' + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      setSaving(false);
+    }
+  }, [saving, validItems, company, customers, partyName, voucherNo, narration, paymentMode, billDiscount, products, activeOrderId, removeOrder]);
 
   useKeyboardShortcuts([
     { key: 's', ctrl: true, action: handleSave, description: 'Save' },
     { key: 'a', ctrl: true, action: handleSave, description: 'Accept' },
     { key: 'p', ctrl: true, action: () => setShowPrintModal(true), description: 'Print' },
     { key: 'p', alt: true, action: () => setShowPrintModal(true), description: 'Print' },
-    { key: 'Escape', action: () => (showPreview ? setShowPreview(false) : showPrintModal ? setShowPrintModal(false) : navigate('/')), description: 'Back' },
+    { key: 'Escape', action: () => (showPreview ? setShowPreview(false) : showPrintModal ? setShowPrintModal(false) : showOrderQueue ? setShowOrderQueue(false) : navigate('/')), description: 'Back' },
   ]);
 
   return (
@@ -296,8 +329,18 @@ export default function SaleVoucherPage() {
                     onChange={(e) => updateItem(item._key, 'discount_percent', parseFloat(e.target.value) || 0)}
                   />
                 </div>
-                <div style={{ width: 120, textAlign: 'right', paddingRight: 8, fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
-                  {lineAmount > 0 ? lineAmount.toFixed(2) : ''}
+                <div style={{ width: 120, textAlign: 'right', paddingRight: 8, fontWeight: 700, fontFamily: 'var(--font-mono)', display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6 }}>
+                  <span>{lineAmount > 0 ? lineAmount.toFixed(2) : ''}</span>
+                  {items.length > 1 && (
+                    <button
+                      type="button"
+                      title="Remove line"
+                      onClick={() => removeItem(item._key)}
+                      style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', fontSize: 12, padding: '0 2px' }}
+                    >
+                      ✕
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -320,9 +363,10 @@ export default function SaleVoucherPage() {
               data-save="true"
               className="tp-btn primary"
               onClick={handleSave}
+              disabled={saving || validItems.length === 0}
               style={{ marginRight: 6 }}
             >
-              Accept ({MOD_KEY}+A)
+              {saving ? 'Saving...' : `Accept (${MOD_KEY}+A)`}
             </button>
             <button className="tp-btn" onClick={() => setShowPrintModal(true)}>
               Print ({MOD_KEY}+P)
@@ -369,17 +413,17 @@ export default function SaleVoucherPage() {
         <div className="tp-modal-overlay" onClick={() => setShowPrintModal(false)}>
           <div className="tp-modal-box" onClick={(e) => e.stopPropagation()}>
             <div className="tp-modal-title">
-              <span>Print Voucher / Tax Invoice</span>
+              <span>Print Voucher / Sales Invoice</span>
               <span style={{ cursor: 'pointer' }} onClick={() => setShowPrintModal(false)}>✕</span>
             </div>
             <div className="tp-modal-body">
               <div className="tp-modal-row">
                 <div className="tp-modal-row-label">Template Name</div>
-                <div className="tp-modal-row-val">: ◆ Agre Classic Tax Invoice</div>
+                <div className="tp-modal-row-val">: ◆ Agre Classic Sales Invoice</div>
               </div>
               <div className="tp-modal-row">
                 <div className="tp-modal-row-label">Title</div>
-                <div className="tp-modal-row-val">: Tax Invoice / Bill</div>
+                <div className="tp-modal-row-val">: Sales Invoice / Bill</div>
               </div>
               <div className="tp-modal-row">
                 <div className="tp-modal-row-label">Printer</div>
@@ -395,9 +439,6 @@ export default function SaleVoucherPage() {
               </div>
             </div>
             <div className="tp-modal-footer">
-              <button className="tp-btn" onClick={() => alert('Printer Settings')}>
-                <span style={{ textDecoration: 'underline' }}>C</span>: Configure
-              </button>
               <button className="tp-btn" onClick={() => setShowPreview(true)}>
                 <span style={{ textDecoration: 'underline' }}>I</span>: Preview
               </button>

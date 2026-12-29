@@ -1,16 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, StatusBar, TouchableOpacity, Text, Modal, Animated } from 'react-native';
+import { View, StyleSheet, StatusBar, TouchableOpacity, Text, Modal, ActivityIndicator } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { DashboardScreen } from './screens/DashboardScreen';
 import { QuickSaleScreen } from './screens/QuickSaleScreen';
 import { ProductsScreen } from './screens/ProductsScreen';
 import { AnalyticsScreen } from './screens/AnalyticsScreen';
+import { SettingsScreen } from './screens/SettingsScreen';
 import { Feather } from '@expo/vector-icons';
 import { useAppStore } from './stores/appStore';
 import { supabase } from './lib/supabase';
+import { getMobileDatabase } from './db';
+import { startMobileSyncLoop } from './sync/mobileSync';
 import type { Company } from '@agre/shared/types';
 
-type TabType = 'dashboard' | 'sale' | 'products' | 'analytics';
+type TabType = 'dashboard' | 'sale' | 'products' | 'analytics' | 'settings';
 type VoucherType = 'retail' | 'wholesale' | 'purchase' | null;
 
 export default function App() {
@@ -26,20 +29,73 @@ export default function App() {
   const company = useAppStore(s => s.company);
   const setCompany = useAppStore(s => s.setCompany);
   const [companies, setCompanies] = useState<Company[]>([]);
+  const [dbReady, setDbReady] = useState(false);
+  const [dbError, setDbError] = useState<string | null>(null);
 
   useEffect(() => {
-    supabase.from('companies').select('*').then(({ data }) => {
-      if (data) {
-        setCompanies(data);
-        if (data.length > 0 && !company) {
-          // By default, if no company is selected, show modal
+    let active = true;
+    let stopSync: (() => void) | undefined;
+
+    async function initApp() {
+      try {
+        const db = await getMobileDatabase();
+        if (!active) return;
+
+        stopSync = startMobileSyncLoop(() => useAppStore.getState().company?.id ?? null);
+
+        let list = await db.listCompanies();
+        if (list.length === 0) {
+          const { data } = await supabase.from('companies').select('*');
+          if (data && data.length > 0) {
+            for (const c of data as Company[]) {
+              await db.upsertCompany(c, false);
+            }
+            list = await db.listCompanies();
+          }
+        }
+
+        if (!active) return;
+        setCompanies(list);
+        setDbReady(true);
+        if (list.length > 0 && !useAppStore.getState().company) {
           setCompanyModalVisible(true);
         }
+      } catch (err) {
+        if (!active) return;
+        setDbError(err instanceof Error ? err.message : String(err));
       }
-    });
-  }, [company]);
+    }
+    initApp();
+    return () => {
+      active = false;
+      stopSync?.();
+    };
+  }, []);
+
+  if (dbError) {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={[styles.safeArea, { justifyContent: 'center', alignItems: 'center', padding: 24 }]}>
+          <Text style={{ fontSize: 18, fontWeight: '700', color: '#991b1b', marginBottom: 8 }}>Database Error</Text>
+          <Text style={{ textAlign: 'center', color: '#475569' }}>{dbError}</Text>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
+
+  if (!dbReady) {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={[styles.safeArea, { justifyContent: 'center', alignItems: 'center' }]}>
+          <ActivityIndicator size="large" color="#2563eb" />
+          <Text style={{ marginTop: 12, color: '#475569', fontWeight: '600' }}>Opening local database...</Text>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
 
   const handleSaleClick = () => {
+    setSidebarVisible(false);
     setVoucherModalVisible(true);
   };
 
@@ -78,6 +134,9 @@ export default function App() {
             )}
             {activeTab === 'analytics' && (
               <AnalyticsScreen onBack={() => setActiveTab('dashboard')} onMenuPress={() => setSidebarVisible(true)} />
+            )}
+            {activeTab === 'settings' && (
+              <SettingsScreen onBack={() => setActiveTab('dashboard')} />
             )}
           </View>
 
@@ -126,7 +185,7 @@ export default function App() {
                 </View>
                 <View>
                   <Text style={styles.sidebarTitle}>{company?.name || 'Agre Billing'}</Text>
-                  <Text style={styles.sidebarSub}>Admin Profile</Text>
+                  <Text style={styles.sidebarSub}>Offline-First POS</Text>
                 </View>
               </View>
               
@@ -158,14 +217,9 @@ export default function App() {
                   <Text style={styles.sidebarMenuText}>Change Company</Text>
                 </TouchableOpacity>
 
-                <TouchableOpacity style={styles.sidebarMenuItem} onPress={() => {}}>
-                  <Feather name="settings" size={20} color="#475569" />
-                  <Text style={styles.sidebarMenuText}>Settings</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.sidebarMenuItem} onPress={() => {}}>
-                  <Feather name="log-out" size={20} color="#ef4444" />
-                  <Text style={[styles.sidebarMenuText, { color: '#ef4444' }]}>Log Out</Text>
+                <TouchableOpacity style={styles.sidebarMenuItem} onPress={() => handleNavigate('settings')}>
+                  <Feather name="settings" size={20} color={activeTab === 'settings' ? '#2563eb' : '#475569'} />
+                  <Text style={[styles.sidebarMenuText, activeTab === 'settings' && styles.sidebarMenuTextActive]}>Settings</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -220,6 +274,9 @@ export default function App() {
         {/* Company Selection Modal */}
         <Modal visible={isCompanyModalVisible} transparent={true} animationType="slide">
           <View style={styles.modalOverlay}>
+            {company && (
+              <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setCompanyModalVisible(false)} />
+            )}
             <View style={styles.modalContainer}>
               <View style={styles.modalHandle} />
               <Text style={styles.modalTitle}>Select Company</Text>

@@ -1,24 +1,49 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Save, Printer } from 'lucide-react';
+import { Save } from 'lucide-react';
 import { useKeyboardShortcuts, MOD_KEY } from '../../hooks/useKeyboardShortcuts';
 import { formatCurrency } from '@agre/shared/utils/currency';
 import type { PaymentMode } from '@agre/shared/types';
 import { PAYMENT_MODE_LABELS } from '@agre/shared/constants';
+import { useAppStore } from '../../stores/appStore';
+import { api } from '../../services/api';
 
 export default function ExpenseVoucherPage() {
   const navigate = useNavigate();
+  const company = useAppStore((s) => s.company);
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [expenseLedger, setExpenseLedger] = useState('Shop Rent');
   const [amount, setAmount] = useState<number | ''>('');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('cash');
   const [narration, setNarration] = useState('');
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  const handleSave = () => {
-    if (!amount || amount <= 0) return;
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+  const handleSave = async () => {
+    if (saving || !amount || amount <= 0) return;
+    if (!company?.id) {
+      alert('Please select a company before saving.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await api.createVoucher({
+        company_id: company.id,
+        voucher_type: 'expense',
+        date: date || useAppStore.getState().currentDate,
+        narration: narration || expenseLedger,
+        payment_mode: paymentMode,
+        amount: Number(amount),
+      });
+      setSaved(true);
+      setAmount('');
+      setNarration('');
+      setTimeout(() => setSaved(false), 2000);
+    } catch (err) {
+      alert('Failed to save expense voucher: ' + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      setSaving(false);
+    }
   };
 
   useKeyboardShortcuts([
@@ -97,8 +122,8 @@ export default function ExpenseVoucherPage() {
       </div>
 
       <div className="voucher-actions">
-        <button data-save="true" className="btn btn-accent" onClick={handleSave}>
-          <Save size={14} /> Record Expense <span className="shortcut">{MOD_KEY}+S</span>
+        <button data-save="true" className="btn btn-accent" onClick={handleSave} disabled={saving || !amount || amount <= 0}>
+          <Save size={14} /> {saving ? 'Saving...' : 'Record Expense'} <span className="shortcut">{MOD_KEY}+S</span>
         </button>
         <div style={{ flex: 1 }} />
         <button className="btn" onClick={() => navigate('/')}>

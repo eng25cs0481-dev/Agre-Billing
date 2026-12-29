@@ -45,7 +45,11 @@ export default function AppLayout() {
 
   const handleChangeDate = useCallback(() => {
     const newDate = prompt('Enter Date (YYYY-MM-DD):', currentDate);
-    if (newDate) useAppStore.getState().setCurrentDate(newDate);
+    if (!newDate) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(newDate.trim())) {
+      return;
+    }
+    useAppStore.getState().setCurrentDate(newDate.trim());
   }, [currentDate]);
 
   const handleToggleHelp = useCallback(() => {
@@ -95,8 +99,13 @@ export default function AppLayout() {
     if (p.includes('/masters/customers')) return 'List of Sundry Debtors (Customers)';
     if (p.includes('/masters/suppliers')) return 'List of Sundry Creditors (Suppliers)';
     if (p.includes('/masters/ledgers')) return 'List of Ledgers / Chart of Accounts';
+    if (p.includes('/masters/categories')) return 'List of Stock Groups / Categories';
+    if (p.includes('/masters/units')) return 'List of Units of Measurement';
+    if (p.includes('/masters/groups')) return 'List of Ledger Groups';
     if (p.includes('/settings')) return 'Company Configuration & Settings';
-    if (p.includes('/utilities/export')) return 'Export / Import Master Data';
+    if (p.includes('/utilities/import')) return 'TallyPrime / Excel / CSV Data Import';
+    if (p.includes('/utilities/export')) return 'Export / Import Data';
+    if (p.includes('/utilities/backup')) return 'Offline Sync & Data Status';
     if (p.includes('/utilities/sync')) return 'Synchronization & Network Status';
     return 'Agre Billing';
   };
@@ -124,12 +133,12 @@ export default function AppLayout() {
         </div>
 
         {/* Global Search / Go To */}
-        <div className="tp-search-container">
+        <div className="tp-search-container" style={{ position: 'relative' }}>
           <input
             ref={searchInputRef}
             type="text"
             className="tp-search-input"
-            placeholder={`Find details entered in masters and transactions. (${ALT_KEY}+G)`}
+            placeholder={`Go to screen or master... (${ALT_KEY}+G)`}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -137,13 +146,44 @@ export default function AppLayout() {
                 e.stopPropagation();
                 setSearchQuery('');
                 searchInputRef.current?.blur();
+              } else if (e.key === 'Enter' && searchQuery.trim()) {
+                e.preventDefault();
+                const q = searchQuery.trim().toLowerCase();
+                const routes: Array<[string[], string]> = [
+                  [['sale', 'invoice', 'bill'], '/transactions/sale'],
+                  [['purchase'], '/transactions/purchase'],
+                  [['receipt'], '/transactions/receipt'],
+                  [['payment'], '/transactions/payment'],
+                  [['expense'], '/transactions/expense'],
+                  [['order'], '/transactions/order'],
+                  [['product', 'item', 'stock'], '/masters/products'],
+                  [['customer', 'debtor'], '/masters/customers'],
+                  [['supplier', 'creditor', 'vendor'], '/masters/suppliers'],
+                  [['ledger'], '/masters/ledgers'],
+                  [['category', 'group'], '/masters/categories'],
+                  [['unit'], '/masters/units'],
+                  [['daybook', 'day book'], '/reports/daybook'],
+                  [['summary'], '/reports/stock-summary'],
+                  [['outstanding'], '/reports/outstanding'],
+                  [['analytic', 'chart'], '/reports/analytics'],
+                  [['import', 'tally'], '/utilities/import'],
+                  [['sync', 'backup'], '/utilities/sync'],
+                  [['setting', 'config'], '/settings'],
+                  [['company'], '/select-company'],
+                ];
+                const match = routes.find(([keys]) => keys.some((k) => q.includes(k)));
+                if (match) {
+                  navigate(match[1]);
+                  setSearchQuery('');
+                  searchInputRef.current?.blur();
+                }
               }
             }}
           />
         </div>
 
         <div className="tp-top-nav">
-          <div className="tp-top-btn goto" onClick={() => navigate('/')}>
+          <div className="tp-top-btn goto" onClick={handleFocusSearch} title={`Go To (${ALT_KEY}+G)`}>
             <span style={{ textDecoration: 'underline', fontWeight: 'bold' }}>G</span>: Go To
           </div>
           <div className="tp-top-btn" onClick={() => navigate('/utilities/import')} title={`Import Data (${ALT_KEY}+I)`}>
